@@ -31,6 +31,9 @@ const TYPE_ICONS: Record<TemplateType, typeof BookOpen> = {
   second_review_report: FileText,
   second_review_ppt: Presentation,
   phase2_conference_proof: Award,
+  phase2_conference_acceptance: CheckCircle2,
+  phase2_conference_payment: FileText,
+  phase2_conference_certificate: Award,
 }
 
 function CoordinatorTemplateCard({
@@ -262,7 +265,7 @@ export function CoordinatorTemplatesPanel() {
 
             <h3 className="mb-1 mt-6 text-sm font-bold text-slate-900 dark:text-slate-100">Phase 2 Demo Templates</h3>
             <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
-              Conference proof format for Phase 2 student uploads.
+              Acceptance, payment proof, and certificate formats for Phase 2 student uploads.
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               {PHASE2_TEMPLATE_CONFIGS.map((cfg) => (

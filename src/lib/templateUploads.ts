@@ -12,6 +12,9 @@ export type TemplateType =
   | 'second_review_report'
   | 'second_review_ppt'
   | 'phase2_conference_proof'
+  | 'phase2_conference_acceptance'
+  | 'phase2_conference_payment'
+  | 'phase2_conference_certificate'
 
 export interface TemplateConfig {
   type: TemplateType
@@ -174,9 +177,33 @@ export const SECOND_REVIEW_UPLOAD_TYPES = SECOND_REVIEW_TEMPLATE_CONFIGS.map((c)
 /** Phase 2 student uploads. Separate from Phase 1 review documents. */
 export const PHASE2_TEMPLATE_CONFIGS: TemplateConfig[] = [
   {
-    type: 'phase2_conference_proof',
-    label: 'Conference Proof',
-    description: 'Conference acceptance, payment proof, or certificate.',
+    type: 'phase2_conference_acceptance',
+    label: 'Acceptance',
+    description: 'Conference acceptance proof.',
+    accept: TEMPLATE_ACCEPT_PDF_IMAGE,
+    iconBg: 'bg-emerald-50 dark:bg-emerald-950/40',
+    iconColor: 'text-emerald-600 dark:text-emerald-400',
+    borderColor: 'border-emerald-100 dark:border-emerald-800/50',
+    badgeColor:
+      'bg-emerald-50 text-emerald-700 ring-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800',
+    badge: 'Required',
+  },
+  {
+    type: 'phase2_conference_payment',
+    label: 'Payment Proof',
+    description: 'Conference payment proof.',
+    accept: TEMPLATE_ACCEPT_PDF_IMAGE,
+    iconBg: 'bg-amber-50 dark:bg-amber-950/40',
+    iconColor: 'text-amber-600 dark:text-amber-400',
+    borderColor: 'border-amber-100 dark:border-amber-800/50',
+    badgeColor:
+      'bg-amber-50 text-amber-700 ring-amber-100 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-800',
+    badge: 'Required',
+  },
+  {
+    type: 'phase2_conference_certificate',
+    label: 'Certificate',
+    description: 'Conference certificate.',
     accept: TEMPLATE_ACCEPT_PDF_IMAGE,
     iconBg: 'bg-sky-50 dark:bg-sky-950/40',
     iconColor: 'text-sky-600 dark:text-sky-400',

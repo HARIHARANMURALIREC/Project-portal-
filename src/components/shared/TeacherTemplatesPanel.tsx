@@ -26,6 +26,9 @@ const TYPE_ICONS: Record<TemplateType, typeof BookOpen> = {
   second_review_report: FileText,
   second_review_ppt: Presentation,
   phase2_conference_proof: FileText,
+  phase2_conference_acceptance: FileText,
+  phase2_conference_payment: FileText,
+  phase2_conference_certificate: FileText,
 }
 
 function TeamSubmissionsTable({ teams, allUploads }: { teams: TeamWithDetails[]; allUploads: ReturnType<typeof fetchAllTeamTemplateUploads> extends Promise<infer T> ? T : never[] }) {

@@ -33,6 +33,9 @@ const TYPE_ICONS: Record<TemplateType, typeof BookOpen> = {
   second_review_report: FileText,
   second_review_ppt: Presentation,
   phase2_conference_proof: Award,
+  phase2_conference_acceptance: CheckCircle2,
+  phase2_conference_payment: FileText,
+  phase2_conference_certificate: Award,
 }
 
 function StudentTemplateCard({
@@ -324,7 +327,7 @@ export function StudentTemplatesPanel() {
       </Select>
       <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
         {reviewPhase === '2'
-          ? 'Upload the Phase 2 conference proof.'
+          ? 'Upload acceptance, payment proof, and certificate for Phase 2.'
           : 'Upload First Review and Second Review documents for Phase 1.'}
       </p>
     </Card>
@@ -349,7 +352,7 @@ export function StudentTemplatesPanel() {
             <div className="flex-1">
               <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Phase 2 Uploads</p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {submittedPhase2} of {PHASE2_TEMPLATE_CONFIGS.length} document submitted — Conference Proof (acceptance / payment / certificate)
+                {submittedPhase2} of {PHASE2_TEMPLATE_CONFIGS.length} documents submitted — Acceptance, Payment Proof, Certificate
               </p>
             </div>
             <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">

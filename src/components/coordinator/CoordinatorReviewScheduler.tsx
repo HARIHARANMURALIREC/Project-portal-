@@ -20,7 +20,14 @@ import {
 } from '@/lib/reviews'
 import type { ReviewScheduleSummary } from '@/types/database'
 import { ZerothReviewMarksPanel, useStudentReviewMarksMap } from '@/components/reviews/ZerothReviewMarks'
-import { isZerothReview, ZEROTH_REVIEW_TOTAL_MAX } from '@/lib/reviewMarks'
+import {
+  REVIEW_PHASE_OPTIONS,
+  isZerothReview,
+  reviewPhaseFromTitle,
+  reviewTitleForPhaseSlot,
+  ZEROTH_REVIEW_TOTAL_MAX,
+  type ReviewPhase,
+} from '@/lib/reviewMarks'
 
 function SupervisorBreakdown({
   scheduleGroupId,
@@ -174,6 +181,7 @@ function SupervisorBreakdown({
 
 export function CoordinatorReviewScheduler() {
   const queryClient = useQueryClient()
+  const [reviewPhase, setReviewPhase] = useState<ReviewPhase>('1')
   const [reviewTitle, setReviewTitle] = useState<string>(REVIEW_TITLE_OPTIONS[0])
   const [customTitle, setCustomTitle] = useState('')
   const [scheduledAt, setScheduledAt] = useState('')
@@ -291,13 +299,34 @@ export function CoordinatorReviewScheduler() {
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Phase</label>
+            <select
+              value={reviewPhase}
+              onChange={(e) => {
+                const nextPhase = e.target.value as ReviewPhase
+                setReviewPhase(nextPhase)
+                setReviewTitle(reviewTitleForPhaseSlot(nextPhase, '0th'))
+              }}
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-app-surface dark:text-slate-100"
+            >
+              {REVIEW_PHASE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
             <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Review</label>
             <select
               value={reviewTitle}
               onChange={(e) => setReviewTitle(e.target.value)}
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-app-surface dark:text-slate-100"
             >
-              {REVIEW_TITLE_OPTIONS.map((opt) => (
+              {REVIEW_TITLE_OPTIONS.filter((opt) => {
+                const titlePhase = reviewPhaseFromTitle(opt)
+                return titlePhase == null || titlePhase === reviewPhase
+              }).map((opt) => (
                 <option key={opt} value={opt}>
                   {opt}
                 </option>

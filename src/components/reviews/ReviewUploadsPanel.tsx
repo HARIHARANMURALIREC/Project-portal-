@@ -21,6 +21,7 @@ import {
   type ZipReviewFileEntry,
 } from '@/lib/reviewFiles'
 import { formatReviewSchedule, STANDARD_REVIEW_TITLES } from '@/lib/reviews'
+import { matchReviewSlot, reviewPhaseFromTitle, reviewSlotLabel, type ReviewPhase } from '@/lib/reviewMarks'
 import { teamBatchOptions, teamMatchesFilters, uniqueSorted } from '@/lib/teamFilters'
 import {
   TEMPLATE_CONFIGS,
@@ -37,8 +38,6 @@ import {
 import type { TeamReview, TeamReviewFile, TeamWithDetails } from '@/types/database'
 
 const FIRST_REVIEW_TITLE = 'First Review'
-const SECOND_REVIEW_TITLE = 'Second Review'
-const ZEROTH_REVIEW_TITLE = 'Zeroth Review'
 const FIRST_REVIEW_UPLOAD_TYPES = TEMPLATE_CONFIGS.map((c) => c.type)
 
 function buildTemplateReviewRows(
@@ -241,10 +240,11 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
   const [zipBusy, setZipBusy] = useState(false)
   const [zipProgress, setZipProgress] = useState<string | null>(null)
 
-  const isFirstReviewView = reviewTitleFilter === FIRST_REVIEW_TITLE
-  const isSecondReviewView = reviewTitleFilter === SECOND_REVIEW_TITLE
+  const selectedReviewPhase: ReviewPhase = reviewPhaseFromTitle(reviewTitleFilter) ?? '1'
+  const isFirstReviewView = Boolean(reviewTitleFilter) && matchReviewSlot(reviewTitleFilter, '1st', selectedReviewPhase)
+  const isSecondReviewView = Boolean(reviewTitleFilter) && matchReviewSlot(reviewTitleFilter, '2nd', selectedReviewPhase)
   const isTemplateReviewView = isFirstReviewView || isSecondReviewView
-  const isZerothReviewView = reviewTitleFilter === ZEROTH_REVIEW_TITLE
+  const isZerothReviewView = Boolean(reviewTitleFilter) && matchReviewSlot(reviewTitleFilter, '0th', selectedReviewPhase)
   const hidePptColumn = isZerothReviewView
   const activeTemplateConfigs = isSecondReviewView ? SECOND_REVIEW_TEMPLATE_CONFIGS : TEMPLATE_CONFIGS
   const activeUploadTypes = isSecondReviewView ? SECOND_REVIEW_UPLOAD_TYPES : FIRST_REVIEW_UPLOAD_TYPES
@@ -331,26 +331,26 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
   const firstReviewByTeam = useMemo(() => {
     const map = new Map<string, TeamReview>()
     for (const r of reviews) {
-      if (r.review_title !== FIRST_REVIEW_TITLE) continue
+      if (!matchReviewSlot(r.review_title, '1st', selectedReviewPhase)) continue
       const existing = map.get(r.team_id)
       if (!existing || new Date(r.scheduled_at) < new Date(existing.scheduled_at)) {
         map.set(r.team_id, r)
       }
     }
     return map
-  }, [reviews])
+  }, [reviews, selectedReviewPhase])
 
   const secondReviewByTeam = useMemo(() => {
     const map = new Map<string, TeamReview>()
     for (const r of reviews) {
-      if (r.review_title !== SECOND_REVIEW_TITLE) continue
+      if (!matchReviewSlot(r.review_title, '2nd', selectedReviewPhase)) continue
       const existing = map.get(r.team_id)
       if (!existing || new Date(r.scheduled_at) < new Date(existing.scheduled_at)) {
         map.set(r.team_id, r)
       }
     }
     return map
-  }, [reviews])
+  }, [reviews, selectedReviewPhase])
 
   const firstReviewRows = useMemo(
     () =>
@@ -546,7 +546,9 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
 
   const exportExcel = () => {
     if (isTemplateReviewView) {
-      const reviewLabel = isSecondReviewView ? 'Second Review' : 'First Review'
+      const reviewLabel = isSecondReviewView
+        ? reviewSlotLabel(selectedReviewPhase, '2nd')
+        : reviewSlotLabel(selectedReviewPhase, '1st')
       const exportRows = templateReviewRows.map(({ team, review, uploads }) => {
         const base = {
           'Team ID': team.batch_code,
@@ -566,7 +568,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
       })
       const wb = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(exportRows), reviewLabel)
-      const slug = isSecondReviewView ? 'second-review' : 'first-review'
+      const slug = `${selectedReviewPhase === '2' ? 'phase2-' : ''}${isSecondReviewView ? 'second-review' : 'first-review'}`
       XLSX.writeFile(wb, `${exportPrefix}-${slug}-${new Date().toISOString().slice(0, 10)}.xlsx`)
       toast.success(`${reviewLabel} report downloaded`)
       return
@@ -637,7 +639,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
             setZipProgress(`${done} / ${total}`)
           })
           const stamp = new Date().toISOString().slice(0, 10)
-          const slug = isSecondReviewView ? 'second-review' : 'first-review'
+          const slug = `${selectedReviewPhase === '2' ? 'phase2-' : ''}${isSecondReviewView ? 'second-review' : 'first-review'}`
           triggerBlobDownload(blob, `${exportPrefix}-${slug}-${stamp}.zip`)
           toast.success(`Downloaded ZIP with ${entries.length} file${entries.length === 1 ? '' : 's'}`)
         } catch (err) {
@@ -681,11 +683,11 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
     <>
       <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
         {isFirstReviewView
-          ? 'First Review schedule and template uploads (Literature Survey, PPT, Review Report, Journal Papers) for every team.'
+          ? `${reviewSlotLabel(selectedReviewPhase, '1st')} schedule and template uploads (Literature Survey, PPT, Review Report, Journal Papers) for every team.`
           : isSecondReviewView
-            ? 'Second Review schedule and uploads (Conference Paper / Journal Papers, Review Report, Second Review PPT) for every team.'
+            ? `${reviewSlotLabel(selectedReviewPhase, '2nd')} schedule and uploads (Conference Paper / Journal Papers, Review Report, Second Review PPT) for every team.`
             : hidePptColumn
-              ? 'PDF (abstract) uploads for Zeroth Review. Download individual files, pack filtered uploads as a ZIP, or export status to Excel.'
+              ? `PDF (abstract) uploads for ${reviewSlotLabel(selectedReviewPhase, '0th')}. Download individual files, pack filtered uploads as a ZIP, or export status to Excel.`
               : 'PDF and PPT uploads for every team. Download individual files, pack filtered uploads as a ZIP, or export status to Excel.'}
       </p>
       <div className="mb-4 flex flex-wrap gap-3">
@@ -816,7 +818,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
                 <option value="missing:first_review_ppt">First Review PPT missing</option>
                 <option value="missing:review_report">Review Report missing</option>
                 <option value="missing:journal_papers">Journal Papers missing</option>
-                <option value="none_scheduled">No First Review scheduled</option>
+                <option value="none_scheduled">No {reviewSlotLabel(selectedReviewPhase, '1st')} scheduled</option>
               </>
             ) : isSecondReviewView ? (
               <>
@@ -825,7 +827,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
                 <option value="missing:second_journal_papers">Conference / Journal Papers missing</option>
                 <option value="missing:second_review_report">Review Report missing</option>
                 <option value="missing:second_review_ppt">Second Review PPT missing</option>
-                <option value="none_scheduled">No Second Review scheduled</option>
+                <option value="none_scheduled">No {reviewSlotLabel(selectedReviewPhase, '2nd')} scheduled</option>
               </>
             ) : hidePptColumn ? (
               <>
@@ -882,7 +884,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
           rows={templateReviewRows}
           showDelete={showDelete}
           onDeleted={invalidateTemplateUploads}
-          reviewColumnLabel={isSecondReviewView ? 'Second Review' : 'First Review'}
+          reviewColumnLabel={isSecondReviewView ? reviewSlotLabel(selectedReviewPhase, '2nd') : reviewSlotLabel(selectedReviewPhase, '1st')}
           uploadConfigs={activeTemplateConfigs}
           uploadTypes={activeUploadTypes}
         />

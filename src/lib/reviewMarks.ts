@@ -47,6 +47,61 @@ function isRoleCompatibilityError(error: { message?: string; code?: string } | n
 }
 
 export const ZEROTH_REVIEW_TITLE = 'Zeroth Review'
+export const PHASE_2_ZEROTH_REVIEW_TITLE = 'Phase 2 Zeroth Review'
+
+export type ReviewPhase = '1' | '2'
+
+export const REVIEW_PHASE_OPTIONS: { value: ReviewPhase; label: string }[] = [
+  { value: '1', label: 'Phase 1' },
+  { value: '2', label: 'Phase 2' },
+]
+
+export const PHASE_REVIEW_TITLES: Record<ReviewPhase, Record<ReviewSlot, string>> = {
+  '1': {
+    '0th': 'Zeroth Review',
+    '1st': 'First Review',
+    '2nd': 'Second Review',
+    '3rd': 'Third Review',
+  },
+  '2': {
+    '0th': 'Phase 2 Zeroth Review',
+    '1st': 'Phase 2 First Review',
+    '2nd': 'Phase 2 Second Review',
+    '3rd': 'Phase 2 Third Review',
+  },
+}
+
+export function reviewTitleForPhaseSlot(phase: ReviewPhase, slot: ReviewSlot): string {
+  return PHASE_REVIEW_TITLES[phase][slot]
+}
+
+export function reviewPhaseFromTitle(title: string): ReviewPhase | null {
+  const t = title.trim().toLowerCase()
+  if (t.startsWith('phase 2') || /\bphase\s*2\b/.test(t)) return '2'
+  if (
+    t === 'zeroth review' ||
+    t === 'first review' ||
+    t === 'second review' ||
+    t === 'third review' ||
+    /\b0th\b/.test(t) ||
+    /\bzeroth\b/.test(t) ||
+    /\b1st\b/.test(t) ||
+    /\bfirst\b/.test(t) ||
+    /\b2nd\b/.test(t) ||
+    /\bsecond\b/.test(t) ||
+    /\breview\s*ii\b/.test(t) ||
+    /\b3rd\b/.test(t) ||
+    /\bthird\b/.test(t)
+  ) {
+    return '1'
+  }
+  return null
+}
+
+export function reviewSlotLabel(phase: ReviewPhase, slot: ReviewSlot): string {
+  const slotLabel = REVIEW_SLOT_OPTIONS.find((o) => o.value === slot)?.label ?? slot
+  return phase === '2' ? `Phase 2 ${slotLabel}` : slotLabel
+}
 
 export const ZEROTH_REVIEW_RUBRICS = [
   { key: 'novelty_idea' as const, label: 'Novelty Idea', max: 10 },
@@ -130,13 +185,18 @@ export function emptyProgressiveScores(): Record<ProgressiveRubricKey, string> {
 }
 
 export function isZerothReview(title: string): boolean {
-  return title.trim().toLowerCase() === ZEROTH_REVIEW_TITLE.toLowerCase()
+  const t = title.trim().toLowerCase()
+  return t === ZEROTH_REVIEW_TITLE.toLowerCase() || t === PHASE_2_ZEROTH_REVIEW_TITLE.toLowerCase() || /\bzeroth\b/.test(t)
 }
 
-export function matchReviewSlot(title: string, slot: ReviewSlot): boolean {
-  const t = title.trim().toLowerCase()
+function titleWithoutPhase(title: string): string {
+  return title.trim().toLowerCase().replace(/^phase\s*2\s*/i, '')
+}
+
+function titleMatchesSlot(title: string, slot: ReviewSlot): boolean {
+  const t = titleWithoutPhase(title)
   if (slot === '0th') {
-    return isZerothReview(title) || /\b0th\b/.test(t) || /\bzeroth\b/.test(t)
+    return t === 'zeroth review' || /\b0th\b/.test(t) || /\bzeroth\b/.test(t)
   }
   if (slot === '1st') {
     return /\b1st\b/.test(t) || /\bfirst\b/.test(t) || t === 'review 1' || t.includes('review-1')
@@ -151,6 +211,13 @@ export function matchReviewSlot(title: string, slot: ReviewSlot): boolean {
     )
   }
   return /\b3rd\b/.test(t) || /\bthird\b/.test(t) || t === 'review 3' || t.includes('review-3')
+}
+
+export function matchReviewSlot(title: string, slot: ReviewSlot, phase: ReviewPhase = '1'): boolean {
+  const titlePhase = reviewPhaseFromTitle(title)
+  if (titlePhase && titlePhase !== phase) return false
+  if (!titlePhase && phase === '2') return false
+  return titleMatchesSlot(title, slot)
 }
 
 export function isProgressiveReviewSlot(slot: ReviewSlot): boolean {

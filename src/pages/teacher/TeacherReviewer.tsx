@@ -11,17 +11,19 @@ import { TableSkeleton } from '@/components/LoadingSkeleton'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
+import { ReviewPhaseSlotSelect } from '@/components/reviews/ReviewPhaseSlotSelect'
 import { useReviewerTeams } from '@/hooks/useReviewerTeams'
 import { useTeamReviews } from '@/hooks/useTeamReviews'
 import { useAuth } from '@/hooks/useAuth'
 import { sortTeamMembers } from '@/lib/teamSort'
 import { formatReviewDateTime, formatReviewSchedule, isReviewCompleted, toDatetimeLocalValue } from '@/lib/reviews'
 import {
-  REVIEW_SLOT_OPTIONS,
   isProgressiveReviewSlot,
   isZerothReview,
   matchReviewSlot,
   reviewerMarkerRoleForProfile,
+  reviewSlotLabel,
+  type ReviewPhase,
   type ReviewSlot,
 } from '@/lib/reviewMarks'
 import { isSectionReviewer } from '@/lib/sectionReviewers'
@@ -31,10 +33,12 @@ import type { TeamWithDetails } from '@/types/database'
 
 function ReviewerTeamPanel({
   team,
+  reviewPhase,
   reviewSlot,
   markerRole,
 }: {
   team: TeamWithDetails
+  reviewPhase: ReviewPhase
   reviewSlot: ReviewSlot
   markerRole: 'internal_reviewer' | 'external_reviewer'
 }) {
@@ -48,7 +52,7 @@ function ReviewerTeamPanel({
 
   const sortedReviews = reviews
     .slice()
-    .filter((r) => matchReviewSlot(r.review_title, reviewSlot))
+    .filter((r) => matchReviewSlot(r.review_title, reviewSlot, reviewPhase))
     .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())
 
   const memberList = team.team_members?.length
@@ -86,7 +90,7 @@ function ReviewerTeamPanel({
     setRemarksDate(review.reviewer_remarks_date ? toDatetimeLocalValue(review.reviewer_remarks_date) : '')
   }
 
-  const slotLabel = REVIEW_SLOT_OPTIONS.find((o) => o.value === reviewSlot)?.label ?? reviewSlot
+  const slotLabel = reviewSlotLabel(reviewPhase, reviewSlot)
 
   return (
     <Card padding="none" className="overflow-hidden">
@@ -257,6 +261,7 @@ export function TeacherReviewerContent() {
   const { profile } = useAuth()
   const { data: teams = [], isLoading } = useReviewerTeams()
   const sectionReviewer = isSectionReviewer(profile)
+  const [reviewPhase, setReviewPhase] = useState<ReviewPhase>('1')
   const [reviewSlot, setReviewSlot] = useState<ReviewSlot>('0th')
   const markerRole = reviewerMarkerRoleForProfile(profile)
 
@@ -273,25 +278,16 @@ export function TeacherReviewerContent() {
       ) : (
         <>
           <Card padding="lg" className="border-violet-100 dark:border-violet-800">
-            <label
-              htmlFor="reviewer-slot"
-              className="mb-2 block text-sm font-semibold text-slate-900 dark:text-slate-100"
-            >
-              Select review
-            </label>
-            <select
-              id="reviewer-slot"
-              value={reviewSlot}
-              onChange={(e) => setReviewSlot(e.target.value as ReviewSlot)}
-              className="w-full max-w-xs rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-app-surface dark:text-slate-100"
-            >
-              {REVIEW_SLOT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            <ReviewPhaseSlotSelect
+              phase={reviewPhase}
+              slot={reviewSlot}
+              onPhaseChange={setReviewPhase}
+              onSlotChange={setReviewSlot}
+              phaseId="reviewer-phase"
+              slotId="reviewer-slot"
+            />
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              {reviewPhase === '2' ? 'Phase 2 has a separate set of 0th–3rd reviews. ' : ''}
               {reviewSlot === '0th'
                 ? '0th Review uses Novelty, Abstract, and SDG marks.'
                 : reviewSlot === '2nd'
@@ -307,6 +303,7 @@ export function TeacherReviewerContent() {
                 <ReviewerTeamPanel
                   key={team.id}
                   team={team}
+                  reviewPhase={reviewPhase}
                   reviewSlot={reviewSlot}
                   markerRole={markerRole}
                 />

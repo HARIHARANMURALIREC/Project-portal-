@@ -6,13 +6,17 @@ export const REVIEW_TITLE_OPTIONS = [
   'First Review',
   'Second Review',
   'Third Review',
+  'Phase 2 Zeroth Review',
+  'Phase 2 First Review',
+  'Phase 2 Second Review',
+  'Phase 2 Third Review',
   'Internal Review',
   'External Review',
   'Final Review',
 ] as const
 
-/** Standard milestone reviews shown in filters (Zeroth–Third). */
-export const STANDARD_REVIEW_TITLES = REVIEW_TITLE_OPTIONS.slice(0, 4)
+/** Standard milestone reviews shown in filters (Phase 1 and Phase 2, Zeroth–Third). */
+export const STANDARD_REVIEW_TITLES = REVIEW_TITLE_OPTIONS.slice(0, 8)
 
 export function formatReviewDateTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {

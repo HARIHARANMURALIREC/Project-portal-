@@ -14,6 +14,7 @@ import {
 } from '@/lib/coordinatorData'
 import {
   PROGRESSIVE_REVIEW_TOTAL_MAX,
+  REVIEW_PHASE_OPTIONS,
   REVIEW_SLOT_OPTIONS,
   ZEROTH_REVIEW_TOTAL_MAX,
   getProgressiveRubricsForSlot,
@@ -23,6 +24,8 @@ import {
   marksKey,
   matchReviewSlot,
   progressiveRubricDescription,
+  reviewSlotLabel,
+  type ReviewPhase,
   type ReviewSlot,
 } from '@/lib/reviewMarks'
 import { sortTeamMembers } from '@/lib/teamSort'
@@ -94,6 +97,7 @@ function pickReviewerProgressive(
 }
 
 export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPrefix?: string } = {}) {
+  const [reviewPhase, setReviewPhase] = useState<ReviewPhase>('1')
   const [reviewSlot, setReviewSlot] = useState<ReviewSlot>('0th')
   const [batchFilter, setBatchFilter] = useState('')
   const [supervisorFilter, setSupervisorFilter] = useState('')
@@ -129,14 +133,14 @@ export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPref
   const reviewByTeam = useMemo(() => {
     const map = new Map<string, (typeof allReviews)[0]>()
     for (const r of allReviews) {
-      if (!matchReviewSlot(r.review_title, reviewSlot)) continue
+      if (!matchReviewSlot(r.review_title, reviewSlot, reviewPhase)) continue
       const existing = map.get(r.team_id)
       if (!existing || new Date(r.scheduled_at).getTime() >= new Date(existing.scheduled_at).getTime()) {
         map.set(r.team_id, r)
       }
     }
     return map
-  }, [allReviews, reviewSlot])
+  }, [allReviews, reviewSlot, reviewPhase])
 
   const zerothIndex = useMemo(() => indexStudentMarks(zerothMarks), [zerothMarks])
   const progressiveIndex = useMemo(() => indexProgressiveMarks(progressiveMarks), [progressiveMarks])
@@ -248,7 +252,7 @@ export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPref
     setSearch('')
   }
 
-  const slotLabel = REVIEW_SLOT_OPTIONS.find((o) => o.value === reviewSlot)?.label ?? reviewSlot
+  const slotLabel = reviewSlotLabel(reviewPhase, reviewSlot)
   const maxTotal = progressive ? PROGRESSIVE_REVIEW_TOTAL_MAX : ZEROTH_REVIEW_TOTAL_MAX
   const progressiveRubrics = useMemo(
     () => (progressive ? getProgressiveRubricsForSlot(reviewSlot) : []),
@@ -294,7 +298,7 @@ export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPref
     })
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(exportRows), 'Marks')
-    XLSX.writeFile(wb, `${exportPrefix}-${reviewSlot}-${new Date().toISOString().slice(0, 10)}.xlsx`)
+    XLSX.writeFile(wb, `${exportPrefix}-phase${reviewPhase}-${reviewSlot}-${new Date().toISOString().slice(0, 10)}.xlsx`)
     toast.success('Marks report downloaded')
   }
 
@@ -326,6 +330,17 @@ export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPref
   return (
     <>
       <div className="mb-4 flex flex-wrap items-end gap-4">
+        <Select
+          label="Phase"
+          value={reviewPhase}
+          onChange={(e) => setReviewPhase(e.target.value as ReviewPhase)}
+        >
+          {REVIEW_PHASE_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </Select>
         <Select
           label="Review"
           value={reviewSlot}
@@ -506,7 +521,7 @@ export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPref
                         ? (parts.reduce((a, b) => a + b, 0) / parts.length).toFixed(2)
                         : null
                     return (
-                      <tr key={`${reviewSlot}-${r.teamCode}-${r.regNo}`} className="bg-white dark:bg-app-surface">
+                      <tr key={`${reviewPhase}-${reviewSlot}-${r.teamCode}-${r.regNo}`} className="bg-white dark:bg-app-surface">
                         <td className="px-3 py-2 font-mono text-xs font-semibold text-violet-700 dark:text-violet-300">
                           {r.teamCode}
                         </td>

@@ -13,6 +13,8 @@ import {
   fetchAllTeamReviews,
 } from '@/lib/coordinatorData'
 import {
+  PHASE_2_ZEROTH_REVIEW_RUBRICS,
+  PHASE_2_ZEROTH_REVIEW_TOTAL_MAX,
   PROGRESSIVE_REVIEW_TOTAL_MAX,
   REVIEW_PHASE_OPTIONS,
   REVIEW_SLOT_OPTIONS,
@@ -57,8 +59,18 @@ function emptyScores(): ScoreBundle {
   return { a: null, b: null, c: null, d: null, e: null, total: null }
 }
 
-function fromZeroth(marks: StudentReviewMarks | undefined): ScoreBundle {
+function fromZeroth(marks: StudentReviewMarks | undefined, phase2 = false): ScoreBundle {
   if (!marks) return emptyScores()
+  if (phase2) {
+    return {
+      a: marks.remaining_modules_progress == null ? null : Number(marks.remaining_modules_progress),
+      b: marks.conference_paper_status == null ? null : Number(marks.conference_paper_status),
+      c: null,
+      d: null,
+      e: null,
+      total: Number(marks.total),
+    }
+  }
   return {
     a: Number(marks.novelty_idea),
     b: Number(marks.abstract_content),
@@ -106,6 +118,7 @@ export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPref
   const [search, setSearch] = useState('')
 
   const progressive = isProgressiveReviewSlot(reviewSlot)
+  const phase2Zeroth = reviewPhase === '2' && reviewSlot === '0th'
 
   const { data: teams = [], isLoading: teamsLoading } = useCoordinatorTeams()
   const { data: allReviews = [], isLoading: reviewsLoading } = useQuery({
@@ -177,14 +190,14 @@ export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPref
             reviewer: team.reviewer_name ?? '—',
             studentName: member.name,
             regNo: member.reg_no,
-            supervisorScores: fromZeroth(sup),
-            reviewerScores: fromZeroth(rev),
+            supervisorScores: fromZeroth(sup, phase2Zeroth),
+            reviewerScores: fromZeroth(rev, phase2Zeroth),
           })
         }
       }
     }
     return out
-  }, [teams, reviewByTeam, progressive, zerothIndex, progressiveIndex])
+  }, [teams, reviewByTeam, progressive, phase2Zeroth, zerothIndex, progressiveIndex])
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase()
@@ -253,7 +266,11 @@ export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPref
   }
 
   const slotLabel = reviewSlotLabel(reviewPhase, reviewSlot)
-  const maxTotal = progressive ? PROGRESSIVE_REVIEW_TOTAL_MAX : ZEROTH_REVIEW_TOTAL_MAX
+  const maxTotal = progressive
+    ? PROGRESSIVE_REVIEW_TOTAL_MAX
+    : phase2Zeroth
+      ? PHASE_2_ZEROTH_REVIEW_TOTAL_MAX
+      : ZEROTH_REVIEW_TOTAL_MAX
   const progressiveRubrics = useMemo(
     () => (progressive ? getProgressiveRubricsForSlot(reviewSlot) : []),
     [progressive, reviewSlot],
@@ -278,6 +295,22 @@ export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPref
         row['Sup Total'] = r.supervisorScores.total ?? ''
         row['Rev Total'] = r.reviewerScores.total ?? ''
         return row
+      }
+      if (phase2Zeroth) {
+        return {
+          Review: slotLabel,
+          'Team ID': r.teamCode,
+          Student: r.studentName,
+          'Reg No': r.regNo,
+          Supervisor: r.supervisor,
+          'Assigned Reviewer': r.reviewer,
+          'Sup Progress of the modules': r.supervisorScores.a ?? '',
+          'Sup Status of the conference paper': r.supervisorScores.b ?? '',
+          'Sup Total': r.supervisorScores.total ?? '',
+          'Rev Progress of the modules': r.reviewerScores.a ?? '',
+          'Rev Status of the conference paper': r.reviewerScores.b ?? '',
+          'Rev Total': r.reviewerScores.total ?? '',
+        }
       }
       return {
         Review: slotLabel,
@@ -315,6 +348,12 @@ export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPref
         <td className="px-2 py-2 text-center">{cell(scores.e)}</td>
         <td className={`px-2 py-2 text-center ${totalClass}`}>{cell(scores.total)}</td>
       </>
+    ) : phase2Zeroth ? (
+      <>
+        <td className="px-2 py-2 text-center">{cell(scores.a)}</td>
+        <td className="px-2 py-2 text-center">{cell(scores.b)}</td>
+        <td className={`px-2 py-2 text-center ${totalClass}`}>{cell(scores.total)}</td>
+      </>
     ) : (
       <>
         <td className="px-2 py-2 text-center">{cell(scores.a)}</td>
@@ -324,7 +363,7 @@ export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPref
       </>
     )
 
-  const scoreColSpan = progressive ? 6 : 4
+  const scoreColSpan = progressive ? 6 : phase2Zeroth ? 3 : 4
   const colSpan = 5 + scoreColSpan * 2 + 1
 
   return (
@@ -354,7 +393,11 @@ export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPref
         </Select>
         <p className="pb-2 text-sm text-slate-600 dark:text-slate-300">
           {slotLabel} · supervisor and reviewer scores (max {maxTotal} each)
-          {progressive ? ` · ${progressiveRubricDescription(reviewSlot)}` : ' · Novelty, Abstract, SDG'}
+          {progressive
+            ? ` · ${progressiveRubricDescription(reviewSlot)}`
+            : phase2Zeroth
+              ? ` · ${PHASE_2_ZEROTH_REVIEW_RUBRICS.map((r) => `${r.label} (${r.max})`).join(', ')}`
+              : ' · Novelty, Abstract, SDG'}
         </p>
       </div>
 
@@ -486,6 +529,19 @@ export function ReviewMarksPanel({ exportPrefix = 'review-marks' }: { exportPref
                         </th>
                       ))}
                       <th className="px-2 py-1 text-center">Tot</th>
+                    </>
+                  ) : phase2Zeroth ? (
+                    <>
+                      {(['Mod', 'Paper', 'Tot'] as const).map((h) => (
+                        <th key={`s-${h}`} className="px-2 py-1 text-center">
+                          {h}
+                        </th>
+                      ))}
+                      {(['Mod', 'Paper', 'Tot'] as const).map((h) => (
+                        <th key={`r-${h}`} className="px-2 py-1 text-center">
+                          {h}
+                        </th>
+                      ))}
                     </>
                   ) : (
                     <>

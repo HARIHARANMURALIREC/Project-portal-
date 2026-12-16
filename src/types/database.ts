@@ -132,6 +132,8 @@ export interface StudentReviewMarks {
   novelty_idea: number
   abstract_content: number
   sdg_goal_mapping: number
+  remaining_modules_progress: number | null
+  conference_paper_status: number | null
   total: number
   marked_by: string
   created_at: string

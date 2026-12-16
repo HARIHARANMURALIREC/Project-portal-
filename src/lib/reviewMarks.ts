@@ -111,6 +111,38 @@ export const ZEROTH_REVIEW_RUBRICS = [
 
 export const ZEROTH_REVIEW_TOTAL_MAX = 25
 
+export const PHASE_2_ZEROTH_REVIEW_RUBRICS = [
+  {
+    key: 'remaining_modules_progress' as const,
+    label: 'Progress of the modules',
+    short: 'Modules',
+    max: 10,
+    guide: [
+      'No progress (0 mark)',
+      'Phase II - 1 or 2 modules implementation (1 - 5 marks)',
+      'Phase II - All modules implementation (6 - 10 marks)',
+    ],
+  },
+  {
+    key: 'conference_paper_status' as const,
+    label: 'Status of the conference paper',
+    short: 'Paper',
+    max: 10,
+    guide: [
+      'No activity towards conference (0 mark)',
+      'Applied (1 - 3 marks)',
+      'Acceptance received (4 - 5 marks)',
+      'Acceptance received & corrections updated (6 - 7 marks)',
+      'Payment completed (8 - 9 marks)',
+      'Presented with certificate proof (10 marks)',
+    ],
+  },
+] as const
+
+export const PHASE_2_ZEROTH_REVIEW_TOTAL_MAX = 20
+
+export type Phase2ZerothRubricKey = (typeof PHASE_2_ZEROTH_REVIEW_RUBRICS)[number]['key']
+
 export type ReviewSlot = '0th' | '1st' | '2nd' | '3rd'
 
 export const REVIEW_SLOT_OPTIONS: { value: ReviewSlot; label: string }[] = [
@@ -189,6 +221,14 @@ export function isZerothReview(title: string): boolean {
   return t === ZEROTH_REVIEW_TITLE.toLowerCase() || t === PHASE_2_ZEROTH_REVIEW_TITLE.toLowerCase() || /\bzeroth\b/.test(t)
 }
 
+export function isPhase2ZerothReview(title: string): boolean {
+  return isZerothReview(title) && reviewPhaseFromTitle(title) === '2'
+}
+
+export function zerothReviewTotalMax(title: string): number {
+  return isPhase2ZerothReview(title) ? PHASE_2_ZEROTH_REVIEW_TOTAL_MAX : ZEROTH_REVIEW_TOTAL_MAX
+}
+
 function titleWithoutPhase(title: string): string {
   return title.trim().toLowerCase().replace(/^phase\s*2\s*/i, '')
 }
@@ -230,6 +270,13 @@ export function computeZerothTotal(input: {
   sdg_goal_mapping: number
 }): number {
   return Number((input.novelty_idea + input.abstract_content + input.sdg_goal_mapping).toFixed(1))
+}
+
+export function computePhase2ZerothTotal(input: {
+  remaining_modules_progress: number
+  conference_paper_status: number
+}): number {
+  return Number((input.remaining_modules_progress + input.conference_paper_status).toFixed(1))
 }
 
 export function computeProgressiveTotal(input: Record<ProgressiveRubricKey, number>): number {
@@ -298,6 +345,72 @@ export async function upsertStudentZerothMarks(input: {
     novelty_idea: input.novelty_idea,
     abstract_content: input.abstract_content,
     sdg_goal_mapping: input.sdg_goal_mapping,
+    remaining_modules_progress: null,
+    conference_paper_status: null,
+    marked_by: input.markedBy,
+    updated_at: new Date().toISOString(),
+  }
+
+  if (existing?.id) {
+    const { data, error } = await supabase
+      .from('student_review_marks')
+      .update({ ...basePayload, role: existing.role })
+      .eq('id', existing.id)
+      .select('*')
+      .single()
+    if (error) throwSaveError(error)
+    return data as StudentReviewMarks
+  }
+
+  let lastError: { message?: string; details?: string; hint?: string; code?: string } | null = null
+  for (const role of roles) {
+    const { data, error } = await supabase
+      .from('student_review_marks')
+      .insert({ ...basePayload, role })
+      .select('*')
+      .single()
+    if (!error) return data as StudentReviewMarks
+    lastError = error
+    if (!isRoleCompatibilityError(error)) throwSaveError(error)
+  }
+  throwSaveError(lastError)
+}
+
+export async function upsertStudentPhase2ZerothMarks(input: {
+  teamReviewId: string
+  teamId: string
+  teamMemberId: string
+  role: ReviewMarkerRole
+  remaining_modules_progress: number
+  conference_paper_status: number
+  markedBy: string
+}): Promise<StudentReviewMarks> {
+  const roles = reviewerRoleLookupOrder(input.role)
+  let existing: { id: string; role: ReviewMarkerRole } | null = null
+
+  for (const role of roles) {
+    const { data } = await supabase
+      .from('student_review_marks')
+      .select('id, role')
+      .eq('team_review_id', input.teamReviewId)
+      .eq('team_member_id', input.teamMemberId)
+      .eq('role', role)
+      .maybeSingle()
+    if (data?.id) {
+      existing = data as { id: string; role: ReviewMarkerRole }
+      break
+    }
+  }
+
+  const basePayload = {
+    team_review_id: input.teamReviewId,
+    team_id: input.teamId,
+    team_member_id: input.teamMemberId,
+    novelty_idea: 0,
+    abstract_content: 0,
+    sdg_goal_mapping: 0,
+    remaining_modules_progress: input.remaining_modules_progress,
+    conference_paper_status: input.conference_paper_status,
     marked_by: input.markedBy,
     updated_at: new Date().toISOString(),
   }

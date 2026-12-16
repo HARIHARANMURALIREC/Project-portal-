@@ -25,7 +25,7 @@ import {
   isZerothReview,
   reviewPhaseFromTitle,
   reviewTitleForPhaseSlot,
-  ZEROTH_REVIEW_TOTAL_MAX,
+  zerothReviewTotalMax,
   type ReviewPhase,
 } from '@/lib/reviewMarks'
 
@@ -127,7 +127,7 @@ function SupervisorBreakdown({
                     }`}
                     title={
                       supAvg || revAvg
-                        ? `${team.batch_code}: supervisor avg ${supAvg ?? '—'} / reviewer avg ${revAvg ?? '—'} (max ${ZEROTH_REVIEW_TOTAL_MAX})`
+                        ? `${team.batch_code}: supervisor avg ${supAvg ?? '—'} / reviewer avg ${revAvg ?? '—'} (max ${zerothReviewTotalMax(reviewTitle)})`
                         : team.completed_at
                           ? 'Completed'
                           : 'Pending'

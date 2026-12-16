@@ -12,6 +12,7 @@ import {
   fetchCoordinatorTemplates,
   fetchAllTeamTemplateUploads,
   getTemplateFileUrl,
+  templateUploadPhase,
   type TemplateType,
 } from '@/lib/templateUploads'
 import type { TeamWithDetails } from '@/types/database'
@@ -24,11 +25,12 @@ const TYPE_ICONS: Record<TemplateType, typeof BookOpen> = {
   second_journal_papers: Newspaper,
   second_review_report: FileText,
   second_review_ppt: Presentation,
+  phase2_conference_proof: FileText,
 }
 
 function TeamSubmissionsTable({ teams, allUploads }: { teams: TeamWithDetails[]; allUploads: ReturnType<typeof fetchAllTeamTemplateUploads> extends Promise<infer T> ? T : never[] }) {
   const teamSet = new Set(teams.map((t) => t.id))
-  const relevantUploads = allUploads.filter((u) => teamSet.has(u.team_id))
+  const relevantUploads = allUploads.filter((u) => teamSet.has(u.team_id) && templateUploadPhase(u) === '1')
 
   // Group by team
   const uploadsByTeam = new Map<string, typeof relevantUploads>()

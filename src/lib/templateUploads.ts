@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import type { ReviewPhase } from '@/lib/reviewMarks'
 
 export const TEMPLATE_SUBMISSIONS_BUCKET = 'template-submissions'
 
@@ -10,6 +11,7 @@ export type TemplateType =
   | 'second_journal_papers'
   | 'second_review_report'
   | 'second_review_ppt'
+  | 'phase2_conference_proof'
 
 export interface TemplateConfig {
   type: TemplateType
@@ -49,6 +51,20 @@ export const TEMPLATE_ACCEPT_PPT_WORD =
     'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ].join(',')
+
+/** PDF and images (conference acceptance, payment, or certificate proof). */
+export const TEMPLATE_ACCEPT_PDF_IMAGE =
+  [
+    '.pdf',
+    '.jpg',
+    '.jpeg',
+    '.png',
+    '.webp',
+    'application/pdf',
+    'image/jpeg',
+    'image/png',
+    'image/webp',
   ].join(',')
 
 /** Word, PowerPoint, and PDF (Literature Survey, Review Report, Journal Papers). */
@@ -155,16 +171,36 @@ export const SECOND_REVIEW_TEMPLATE_CONFIGS: TemplateConfig[] = [
 
 export const SECOND_REVIEW_UPLOAD_TYPES = SECOND_REVIEW_TEMPLATE_CONFIGS.map((c) => c.type)
 
+/** Phase 2 student uploads. Separate from Phase 1 review documents. */
+export const PHASE2_TEMPLATE_CONFIGS: TemplateConfig[] = [
+  {
+    type: 'phase2_conference_proof',
+    label: 'Conference Proof',
+    description: 'Conference acceptance, payment proof, or certificate.',
+    accept: TEMPLATE_ACCEPT_PDF_IMAGE,
+    iconBg: 'bg-sky-50 dark:bg-sky-950/40',
+    iconColor: 'text-sky-600 dark:text-sky-400',
+    borderColor: 'border-sky-100 dark:border-sky-800/50',
+    badgeColor:
+      'bg-sky-50 text-sky-700 ring-sky-100 dark:bg-sky-950/60 dark:text-sky-300 dark:ring-sky-800',
+    badge: 'Required',
+  },
+]
+
 export const ALL_TEMPLATE_CONFIGS: TemplateConfig[] = [
   ...TEMPLATE_CONFIGS,
   ...SECOND_REVIEW_TEMPLATE_CONFIGS,
+  ...PHASE2_TEMPLATE_CONFIGS,
 ]
 
 export function templateAcceptLabel(accept: string): string {
   const hasPdf = accept.includes('.pdf')
   const hasPpt = accept.includes('.ppt')
   const hasWord = accept.includes('.doc')
+  const hasImage = accept.includes('.jpg') || accept.includes('image/')
+  if (hasPdf && hasImage && !hasPpt && !hasWord) return 'PDF / Image'
   if (hasPdf && hasPpt && hasWord) return 'PPT / Word / PDF'
+  if (hasPdf && hasWord && !hasPpt) return 'Word / PDF'
   if (hasPdf && hasPpt) return 'PPT / PDF'
   if (hasPdf && !hasPpt) return 'PDF'
   if (hasPpt && !hasPdf) return 'PPT'
@@ -202,11 +238,16 @@ export interface TeamTemplateUpload {
   id: string
   team_id: string
   template_type: TemplateType
+  review_phase?: ReviewPhase
   storage_path: string
   original_filename: string
   uploaded_by: string
   created_at: string
   updated_at: string
+}
+
+export function templateUploadPhase(upload: { review_phase?: string | null }): ReviewPhase {
+  return upload.review_phase === '2' ? '2' : '1'
 }
 
 export type TeamTemplateUploadWithTeam = TeamTemplateUpload & {
@@ -323,10 +364,14 @@ export async function uploadTeamTemplate(
   templateType: TemplateType,
   teamId: string,
   userId: string,
+  reviewPhase: ReviewPhase = '1',
 ): Promise<TeamTemplateUpload> {
   validateTemplateFile(file, templateType)
   const ext = file.name.split('.').pop() ?? 'bin'
-  const path = `teams/${teamId}/${templateType}.${ext}`
+  const path =
+    reviewPhase === '2'
+      ? `teams/${teamId}/phase-2/${templateType}.${ext}`
+      : `teams/${teamId}/${templateType}.${ext}`
 
   const { error: uploadError } = await supabase.storage
     .from(TEMPLATE_SUBMISSIONS_BUCKET)
@@ -338,6 +383,7 @@ export async function uploadTeamTemplate(
     .select('id')
     .eq('team_id', teamId)
     .eq('template_type', templateType)
+    .eq('review_phase', reviewPhase)
     .maybeSingle()
 
   if (existing?.id) {
@@ -361,6 +407,7 @@ export async function uploadTeamTemplate(
     .insert({
       team_id: teamId,
       template_type: templateType,
+      review_phase: reviewPhase,
       storage_path: path,
       original_filename: file.name,
       uploaded_by: userId,

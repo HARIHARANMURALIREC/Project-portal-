@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Upload, Download, Eye, Trash2, BookOpen, FileText, Presentation, Newspaper, CheckCircle2, AlertCircle } from 'lucide-react'
+import { Upload, Download, Eye, Trash2, BookOpen, FileText, Presentation, Newspaper, CheckCircle2, AlertCircle, Award } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { Card } from '@/components/ui/Card'
 import { TableSkeleton } from '@/components/LoadingSkeleton'
 import {
   TEMPLATE_CONFIGS,
+  PHASE2_TEMPLATE_CONFIGS,
   ALL_TEMPLATE_CONFIGS,
   templateAcceptLabel,
   fetchCoordinatorTemplates,
@@ -29,6 +30,7 @@ const TYPE_ICONS: Record<TemplateType, typeof BookOpen> = {
   second_journal_papers: Newspaper,
   second_review_report: FileText,
   second_review_ppt: Presentation,
+  phase2_conference_proof: Award,
 }
 
 function CoordinatorTemplateCard({
@@ -246,16 +248,33 @@ export function CoordinatorTemplatesPanel() {
         {demosLoading ? (
           <TableSkeleton rows={2} />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {TEMPLATE_CONFIGS.map((cfg) => (
-              <CoordinatorTemplateCard
-                key={cfg.type}
-                config={cfg}
-                existing={demoByType[cfg.type]}
-                onUploaded={refresh}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {TEMPLATE_CONFIGS.map((cfg) => (
+                <CoordinatorTemplateCard
+                  key={cfg.type}
+                  config={cfg}
+                  existing={demoByType[cfg.type]}
+                  onUploaded={refresh}
+                />
+              ))}
+            </div>
+
+            <h3 className="mb-1 mt-6 text-sm font-bold text-slate-900 dark:text-slate-100">Phase 2 Demo Templates</h3>
+            <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+              Conference proof format for Phase 2 student uploads.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {PHASE2_TEMPLATE_CONFIGS.map((cfg) => (
+                <CoordinatorTemplateCard
+                  key={cfg.type}
+                  config={cfg}
+                  existing={demoByType[cfg.type]}
+                  onUploaded={refresh}
+                />
+              ))}
+            </div>
+          </>
         )}
       </section>
 
@@ -307,6 +326,7 @@ export function CoordinatorTemplatesPanel() {
                         <td className="px-4 py-3">
                           <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${cfg?.badgeColor ?? ''}`}>
                             {cfg?.label ?? upload.template_type}
+                            {upload.review_phase === '2' ? ' · Phase 2' : ''}
                           </span>
                         </td>
                         <td className="max-w-[180px] px-4 py-3">

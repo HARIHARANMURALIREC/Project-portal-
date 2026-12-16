@@ -27,6 +27,11 @@ import type { ReviewMarkerRole, StudentReviewMarks, TeamReview } from '@/types/d
 
 type MarkableMember = { id: string; reg_no: string; name: string }
 
+function markInputValue(value: number | null | undefined): string {
+  if (value == null || Number.isNaN(Number(value))) return ''
+  return String(Number(value))
+}
+
 function parseScore(value: string, max: number): number | null {
   if (value.trim() === '') return null
   const n = Number(value)
@@ -94,28 +99,6 @@ export function StudentMarksReadonly({
   )
 }
 
-export function Phase2ZerothRubricGuide() {
-  return (
-    <div className="grid gap-2 sm:grid-cols-2">
-      {PHASE_2_ZEROTH_REVIEW_RUBRICS.map((rubric) => (
-        <div
-          key={rubric.key}
-          className="rounded-md border border-slate-200 bg-white/80 p-2 text-xs text-slate-600 dark:border-slate-600 dark:bg-app-surface dark:text-slate-300"
-        >
-          <p className="font-semibold text-slate-800 dark:text-slate-100">
-            {rubric.label} ({rubric.max} marks)
-          </p>
-          <ul className="mt-1 space-y-0.5">
-            {rubric.guide.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </div>
-  )
-}
-
 function MemberMarkRow({
   member,
   existing,
@@ -154,8 +137,8 @@ function MemberMarkRow({
     setNovelty(String(existing.novelty_idea))
     setAbstractContent(String(existing.abstract_content))
     setSdg(String(existing.sdg_goal_mapping))
-    setModules(existing.remaining_modules_progress == null ? '' : String(existing.remaining_modules_progress))
-    setPaper(existing.conference_paper_status == null ? '' : String(existing.conference_paper_status))
+    setModules(markInputValue(existing.remaining_modules_progress))
+    setPaper(markInputValue(existing.conference_paper_status))
   }, [existing])
 
   const noveltyN = parseScore(novelty, 10)
@@ -238,45 +221,27 @@ function MemberMarkRow({
         <span className="font-mono text-xs font-normal text-slate-500">{member.reg_no}</span>
       </p>
       {phase2 ? (
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                <th className="px-2 py-1">Progress of the modules</th>
-                <th className="px-2 py-1">Status of the conference paper</th>
-                <th className="px-2 py-1">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td className="px-2 py-1 align-top">
-                  <Input
-                    label="Max 10"
-                    type="number"
-                    min={0}
-                    max={10}
-                    step={0.5}
-                    value={modules}
-                    onChange={(e) => setModules(e.target.value)}
-                  />
-                </td>
-                <td className="px-2 py-1 align-top">
-                  <Input
-                    label="Max 10"
-                    type="number"
-                    min={0}
-                    max={10}
-                    step={0.5}
-                    value={paper}
-                    onChange={(e) => setPaper(e.target.value)}
-                  />
-                </td>
-                <td className="px-2 py-1 align-middle font-semibold text-slate-800 dark:text-slate-100">
-                  {liveTotal != null ? `${liveTotal} / ${PHASE_2_ZEROTH_REVIEW_TOTAL_MAX}` : '—'}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Input
+            id={`phase2-modules-${member.id}-${role}`}
+            label="Progress of the modules (max 10)"
+            type="number"
+            min={0}
+            max={10}
+            step={0.5}
+            value={modules}
+            onChange={(e) => setModules(e.target.value)}
+          />
+          <Input
+            id={`phase2-paper-${member.id}-${role}`}
+            label="Status of the conference paper (max 10)"
+            type="number"
+            min={0}
+            max={10}
+            step={0.5}
+            value={paper}
+            onChange={(e) => setPaper(e.target.value)}
+          />
         </div>
       ) : (
         <div className="grid gap-2 sm:grid-cols-3">
@@ -377,7 +342,6 @@ export function ZerothReviewMarksPanel({
         {phase2 ? 'Phase 2 Review 0 marks' : 'Zeroth Review marks'}{' '}
         {showBothRoles ? '(supervisor, internal & external reviewer)' : `(${roleLabel(markerRole)})`} — per student
       </p>
-      {phase2 && canEdit ? <Phase2ZerothRubricGuide /> : null}
       {sorted.map((member) => {
         if (showBothRoles) {
           const sup = byKey[marksKey(member.id, 'supervisor')]

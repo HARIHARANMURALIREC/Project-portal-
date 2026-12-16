@@ -45,6 +45,16 @@ export function toDatetimeLocalValue(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+export async function ensurePhase2ZerothReview(teamId: string): Promise<TeamReview> {
+  const { data, error } = await supabase.rpc('ensure_phase2_zeroth_review', {
+    p_team_id: teamId,
+  })
+  if (error) throw error
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row) throw new Error('Failed to open Phase 2 Review 0 marks')
+  return row as TeamReview
+}
+
 export async function fetchTeamReviews(teamId: string): Promise<TeamReview[]> {
   const { data, error } = await supabase
     .from('team_reviews')

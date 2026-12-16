@@ -1,19 +1,24 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Upload, Download, Trash2, Eye, BookOpen, FileText, Presentation, Newspaper, CheckCircle2, AlertCircle } from 'lucide-react'
+import { Upload, Download, Trash2, Eye, BookOpen, FileText, Presentation, Newspaper, CheckCircle2, AlertCircle, Award } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { useStudentContext } from '@/hooks/useStudentContext'
 import { TableSkeleton } from '@/components/LoadingSkeleton'
+import { Card } from '@/components/ui/Card'
+import { Select } from '@/components/ui/Input'
+import { REVIEW_PHASE_OPTIONS, type ReviewPhase } from '@/lib/reviewMarks'
 import {
   TEMPLATE_CONFIGS,
   SECOND_REVIEW_TEMPLATE_CONFIGS,
+  PHASE2_TEMPLATE_CONFIGS,
   templateAcceptLabel,
   fetchCoordinatorTemplates,
   fetchTeamTemplateUploads,
   uploadTeamTemplate,
   deleteTeamTemplateUpload,
   getTemplateFileUrl,
+  templateUploadPhase,
   type TemplateType,
   type CoordinatorTemplateFile,
   type TeamTemplateUpload,
@@ -27,6 +32,7 @@ const TYPE_ICONS: Record<TemplateType, typeof BookOpen> = {
   second_journal_papers: Newspaper,
   second_review_report: FileText,
   second_review_ppt: Presentation,
+  phase2_conference_proof: Award,
 }
 
 function StudentTemplateCard({
@@ -34,12 +40,14 @@ function StudentTemplateCard({
   demoFile,
   myUpload,
   teamId,
+  reviewPhase,
   onChanged,
 }: {
   config: (typeof TEMPLATE_CONFIGS)[number]
   demoFile: CoordinatorTemplateFile | undefined
   myUpload: TeamTemplateUpload | undefined
   teamId: string
+  reviewPhase: ReviewPhase
   onChanged: () => void
 }) {
   const { user } = useAuth()
@@ -104,7 +112,7 @@ function StudentTemplateCard({
     if (!user?.id) return
     setUploading(true)
     try {
-      await uploadTeamTemplate(file, config.type, teamId, user.id)
+      await uploadTeamTemplate(file, config.type, teamId, user.id, reviewPhase)
       toast.success(`${config.label} submitted`)
       onChanged()
     } catch (err) {
@@ -251,9 +259,28 @@ function StudentTemplateCard({
   )
 }
 
+const UPLOADS_PHASE_KEY = 'student-uploads-phase'
+
+function readStoredUploadPhase(): ReviewPhase {
+  try {
+    return sessionStorage.getItem(UPLOADS_PHASE_KEY) === '2' ? '2' : '1'
+  } catch {
+    return '1'
+  }
+}
+
 export function StudentTemplatesPanel() {
   const queryClient = useQueryClient()
   const { data: ctx } = useStudentContext()
+  const [reviewPhase, setReviewPhase] = useState<ReviewPhase>(readStoredUploadPhase)
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(UPLOADS_PHASE_KEY, reviewPhase)
+    } catch {
+      // Ignore storage failures in private browsing.
+    }
+  }, [reviewPhase])
 
   const teamId = ctx?.team.id ?? ''
 
@@ -273,15 +300,85 @@ export function StudentTemplatesPanel() {
   }
 
   const demoByType = Object.fromEntries(demoFiles.map((f) => [f.template_type, f]))
-  const myUploadByType = Object.fromEntries(myUploads.map((u) => [u.template_type, u]))
+  const phaseUploads = myUploads.filter((upload) => templateUploadPhase(upload) === reviewPhase)
+  const myUploadByType = Object.fromEntries(phaseUploads.map((u) => [u.template_type, u]))
 
   const submittedFirst = TEMPLATE_CONFIGS.filter((c) => myUploadByType[c.type]).length
   const submittedSecond = SECOND_REVIEW_TEMPLATE_CONFIGS.filter((c) => myUploadByType[c.type]).length
+  const submittedPhase2 = PHASE2_TEMPLATE_CONFIGS.filter((c) => myUploadByType[c.type]).length
 
-  if (demosLoading || uploadsLoading) return <TableSkeleton rows={4} />
+  const phaseSelect = (
+    <Card padding="lg" className="border-violet-100 dark:border-violet-800">
+      <Select
+        id="student-uploads-phase"
+        label="Select phase"
+        value={reviewPhase}
+        onChange={(e) => setReviewPhase(e.target.value as ReviewPhase)}
+        className="w-full max-w-xs"
+      >
+        {REVIEW_PHASE_OPTIONS.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </Select>
+      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+        {reviewPhase === '2'
+          ? 'Upload the Phase 2 conference proof.'
+          : 'Upload First Review and Second Review documents for Phase 1.'}
+      </p>
+    </Card>
+  )
+
+  if (demosLoading || uploadsLoading) {
+    return (
+      <div className="space-y-8">
+        {phaseSelect}
+        <TableSkeleton rows={4} />
+      </div>
+    )
+  }
+
+  if (reviewPhase === '2') {
+    return (
+      <div className="space-y-8">
+        {phaseSelect}
+
+        <section className="space-y-4">
+          <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/50">
+            <div className="flex-1">
+              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Phase 2 Uploads</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {submittedPhase2} of {PHASE2_TEMPLATE_CONFIGS.length} document submitted — Conference Proof (acceptance / payment / certificate)
+              </p>
+            </div>
+            <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">
+              {Math.round((submittedPhase2 / PHASE2_TEMPLATE_CONFIGS.length) * 100)}%
+            </span>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {PHASE2_TEMPLATE_CONFIGS.map((cfg) => (
+              <StudentTemplateCard
+                key={`${reviewPhase}-${cfg.type}`}
+                config={cfg}
+                demoFile={demoByType[cfg.type]}
+                myUpload={myUploadByType[cfg.type]}
+                teamId={teamId}
+                reviewPhase={reviewPhase}
+                onChanged={refresh}
+              />
+            ))}
+          </div>
+        </section>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-8">
+      {phaseSelect}
+
       {/* First Review */}
       <section className="space-y-4">
         <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/50">
@@ -299,11 +396,12 @@ export function StudentTemplatesPanel() {
         <div className="grid gap-4 sm:grid-cols-2">
           {TEMPLATE_CONFIGS.map((cfg) => (
             <StudentTemplateCard
-              key={cfg.type}
+              key={`${reviewPhase}-${cfg.type}`}
               config={cfg}
               demoFile={demoByType[cfg.type]}
               myUpload={myUploadByType[cfg.type]}
               teamId={teamId}
+              reviewPhase={reviewPhase}
               onChanged={refresh}
             />
           ))}
@@ -327,11 +425,12 @@ export function StudentTemplatesPanel() {
         <div className="grid gap-4 sm:grid-cols-2">
           {SECOND_REVIEW_TEMPLATE_CONFIGS.map((cfg) => (
             <StudentTemplateCard
-              key={cfg.type}
+              key={`${reviewPhase}-${cfg.type}`}
               config={cfg}
               demoFile={demoByType[cfg.type]}
               myUpload={myUploadByType[cfg.type]}
               teamId={teamId}
+              reviewPhase={reviewPhase}
               onChanged={refresh}
             />
           ))}

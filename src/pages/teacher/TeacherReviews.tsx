@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ChevronDown, ChevronUp } from 'lucide-react'
@@ -6,7 +6,7 @@ import { TeacherPageShell } from '@/components/teacher/TeacherPageShell'
 import { TeamProjectTopic } from '@/components/teacher/TeamProjectTopic'
 import { ReviewStatusBadge } from '@/components/reviews/ReviewList'
 import { ReviewFileDownloads } from '@/components/reviews/ReviewSubmissionPanel'
-import { Phase2ZerothRubricGuide, ZerothReviewMarksPanel } from '@/components/reviews/ZerothReviewMarks'
+import { ZerothReviewMarksPanel } from '@/components/reviews/ZerothReviewMarks'
 import { ProgressiveReviewMarksPanel } from '@/components/reviews/ProgressiveReviewMarks'
 import { TableSkeleton } from '@/components/LoadingSkeleton'
 import { Card } from '@/components/ui/Card'
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Button'
 import { ReviewPhaseSlotSelect } from '@/components/reviews/ReviewPhaseSlotSelect'
 import { useAuth } from '@/hooks/useAuth'
 import { useTeacherTeams } from '@/hooks/useTeacherTeams'
+import { useEnsurePhase2ZerothReview } from '@/hooks/useEnsurePhase2ZerothReview'
 import { useTeamReviews } from '@/hooks/useTeamReviews'
 import { sortTeamMembers } from '@/lib/teamSort'
 import {
@@ -46,11 +47,21 @@ function TeamReviewPanel({
   const queryClient = useQueryClient()
   const { data: reviews = [], isLoading: reviewsLoading } = useTeamReviews(team.id)
   const [expanded, setExpanded] = useState(false)
+  const needsPhase2Zeroth = reviewPhase === '2' && reviewSlot === '0th'
+  const ensurePhase2 = useEnsurePhase2ZerothReview(
+    team.id,
+    expanded && needsPhase2Zeroth && Boolean(user?.id),
+  )
 
-  const sortedReviews = reviews
-    .slice()
-    .filter((r) => matchReviewSlot(r.review_title, reviewSlot, reviewPhase))
-    .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())
+  const sortedReviews = useMemo(() => {
+    const list = reviews.slice()
+    if (ensurePhase2.data && !list.some((review) => review.id === ensurePhase2.data.id)) {
+      list.push(ensurePhase2.data)
+    }
+    return list
+      .filter((r) => matchReviewSlot(r.review_title, reviewSlot, reviewPhase))
+      .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())
+  }, [reviews, ensurePhase2.data, reviewSlot, reviewPhase])
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['teacher-teams'] })
@@ -127,8 +138,12 @@ function TeamReviewPanel({
 
       {expanded && (
         <div className="border-t border-slate-200 px-4 py-4 dark:border-slate-700">
-          {reviewsLoading ? (
+          {reviewsLoading || (needsPhase2Zeroth && ensurePhase2.isLoading) ? (
             <p className="text-sm text-slate-500 dark:text-slate-400">Loading reviews…</p>
+          ) : ensurePhase2.isError ? (
+            <p className="text-sm text-red-600 dark:text-red-400">
+              Could not open Phase 2 0th Review marks for this team. Try expanding the team again.
+            </p>
           ) : sortedReviews.length > 0 ? (
             <ul className="space-y-3">
               {sortedReviews.map((review) => (
@@ -255,11 +270,6 @@ function TeacherReviewsContent() {
               ? '2nd Review (Review II): Problem statement & Architecture, Proposed Methodology, Modules Design & Description, Modules Demo, Journal/Conference paper readiness (max 10 each).'
               : '1st / 3rd Review use Feasibility, Proposed Methodology, Background, Literature Survey, and Reference Paper (max 10 each).'}
         </p>
-        {reviewPhase === '2' && reviewSlot === '0th' ? (
-          <div className="mt-3">
-            <Phase2ZerothRubricGuide />
-          </div>
-        ) : null}
       </Card>
 
       <p className="text-sm text-slate-600 dark:text-slate-300">

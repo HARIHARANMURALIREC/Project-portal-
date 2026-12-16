@@ -34,6 +34,7 @@ import {
   type TeamTemplateUpload,
   type TemplateConfig,
   type TemplateType,
+  templateUploadPhase,
 } from '@/lib/templateUploads'
 import type { TeamReview, TeamReviewFile, TeamWithDetails } from '@/types/database'
 
@@ -318,6 +319,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
   const uploadsByTeam = useMemo(() => {
     const map = new Map<string, Map<TemplateType, TeamTemplateUpload>>()
     for (const upload of templateUploads) {
+      if (templateUploadPhase(upload) !== selectedReviewPhase) continue
       let byType = map.get(upload.team_id)
       if (!byType) {
         byType = new Map()
@@ -326,7 +328,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
       byType.set(upload.template_type, upload)
     }
     return map
-  }, [templateUploads])
+  }, [templateUploads, selectedReviewPhase])
 
   const firstReviewByTeam = useMemo(() => {
     const map = new Map<string, TeamReview>()

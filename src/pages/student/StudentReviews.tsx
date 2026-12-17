@@ -6,6 +6,7 @@ import { ZerothReviewRubricsInfo } from '@/components/reviews/ZerothReviewRubric
 import { Card } from '@/components/ui/Card'
 import { Select } from '@/components/ui/Input'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { useEnsurePhase2ZerothReview } from '@/hooks/useEnsurePhase2ZerothReview'
 import { useTeamReviews } from '@/hooks/useTeamReviews'
 import {
   PHASE_2_ZEROTH_REVIEW_TITLE,
@@ -20,17 +21,23 @@ import type { StudentContext } from '@/types/student'
 function StudentReviewsContent({ context }: { context: StudentContext }) {
   const { data: reviews = [], isLoading } = useTeamReviews(context.team.id)
   const [reviewPhase, setReviewPhase] = useState<ReviewPhase>('1')
-  const sorted = useMemo(
-    () =>
-      reviews
-        .filter((review) => {
-          const phase = reviewPhaseFromTitle(review.review_title)
-          if (phase) return phase === reviewPhase
-          return reviewPhase === '1'
-        })
-        .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime()),
-    [reviews, reviewPhase],
+  const ensurePhase2 = useEnsurePhase2ZerothReview(
+    context.team.id,
+    reviewPhase === '2' && Boolean(context.team.id),
   )
+  const sorted = useMemo(() => {
+    const list = reviews.slice()
+    if (ensurePhase2.data && !list.some((review) => review.id === ensurePhase2.data.id)) {
+      list.push(ensurePhase2.data)
+    }
+    return list
+      .filter((review) => {
+        const phase = reviewPhaseFromTitle(review.review_title)
+        if (phase) return phase === reviewPhase
+        return reviewPhase === '1'
+      })
+      .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())
+  }, [reviews, reviewPhase, ensurePhase2.data])
   const filenameExample =
     reviewPhase === '2'
       ? `${context.team.batch_code}_Phase2ZerothReview.pdf`
@@ -93,15 +100,18 @@ function StudentReviewsContent({ context }: { context: StudentContext }) {
             <ZerothReviewRubricsInfo reviewTitle={PHASE_2_ZEROTH_REVIEW_TITLE} />
           </div>
         )}
-        {isLoading ? (
+        {isLoading || (reviewPhase === '2' && ensurePhase2.isLoading) ? (
           <div className="flex justify-center py-8">
             <LoadingSpinner />
           </div>
+        ) : reviewPhase === '2' && ensurePhase2.isError && sorted.length === 0 ? (
+          <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
+            Could not open Phase 2 Zeroth Review PDF upload. Refresh the page and try again.
+          </p>
         ) : sorted.length === 0 ? (
           reviewPhase === '2' ? (
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-              No Phase 2 reviews scheduled yet for this team. The coordinator will set the review date
-              and time.
+              Phase 2 Zeroth Review is not ready yet. Refresh the page and try the PDF upload again.
             </p>
           ) : (
             <ReviewUploadPlaceholder batchCode={context.team.batch_code} />

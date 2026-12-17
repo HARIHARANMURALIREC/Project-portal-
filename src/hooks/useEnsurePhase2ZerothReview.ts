@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ensurePhase2ZerothReview } from '@/lib/reviews'
 
-/** Creates the Phase 2 Review 0 row when faculty open a team so mark dropdowns can save. */
+/** Creates the Phase 2 Review 0 row so faculty can save marks and students can upload the PDF. */
 export function useEnsurePhase2ZerothReview(teamId: string, enabled: boolean) {
   const queryClient = useQueryClient()
 

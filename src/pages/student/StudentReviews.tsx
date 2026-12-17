@@ -1,21 +1,66 @@
+import { useMemo, useState } from 'react'
 import { CalendarCheck } from 'lucide-react'
 import { StudentPageShell } from '@/components/student/StudentPageShell'
 import { ReviewSubmissionPanel, ReviewUploadPlaceholder } from '@/components/reviews/ReviewSubmissionPanel'
 import { ZerothReviewRubricsInfo } from '@/components/reviews/ZerothReviewRubricsInfo'
 import { Card } from '@/components/ui/Card'
+import { Select } from '@/components/ui/Input'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTeamReviews } from '@/hooks/useTeamReviews'
+import {
+  PHASE_2_ZEROTH_REVIEW_TITLE,
+  REVIEW_PHASE_OPTIONS,
+  isPhase2ZerothReview,
+  reviewPhaseFromTitle,
+  type ReviewPhase,
+} from '@/lib/reviewMarks'
 import { formatReviewDateTime, formatReviewSchedule, isReviewCompleted } from '@/lib/reviews'
 import type { StudentContext } from '@/types/student'
 
 function StudentReviewsContent({ context }: { context: StudentContext }) {
   const { data: reviews = [], isLoading } = useTeamReviews(context.team.id)
-  const sorted = reviews.slice().sort(
-    (a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime(),
+  const [reviewPhase, setReviewPhase] = useState<ReviewPhase>('1')
+  const sorted = useMemo(
+    () =>
+      reviews
+        .filter((review) => {
+          const phase = reviewPhaseFromTitle(review.review_title)
+          if (phase) return phase === reviewPhase
+          return reviewPhase === '1'
+        })
+        .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime()),
+    [reviews, reviewPhase],
   )
+  const filenameExample =
+    reviewPhase === '2'
+      ? `${context.team.batch_code}_Phase2ZerothReview.pdf`
+      : `${context.team.batch_code}_ZerothReview_.pdf`
+  const showPhase2ZerothRubrics =
+    reviewPhase === '2' && !sorted.some((review) => isPhase2ZerothReview(review.review_title))
 
   return (
     <div className="space-y-6">
+      <Card padding="lg" className="border-violet-100 dark:border-violet-800">
+        <Select
+          id="student-reviews-phase"
+          label="Select phase"
+          value={reviewPhase}
+          onChange={(e) => setReviewPhase(e.target.value as ReviewPhase)}
+          className="w-full max-w-xs"
+        >
+          {REVIEW_PHASE_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </Select>
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          {reviewPhase === '2'
+            ? 'Phase 2 has a separate set of 0th–3rd reviews. Phase 2 0th Review uses Progress of the modules (max 10) and Status of the conference paper (max 10).'
+            : 'Phase 1 shows Zeroth, First, Second, and Third Review. Zeroth Review uses Novelty, Abstract, and SDG marks.'}
+        </p>
+      </Card>
+
       <Card padding="lg" className="border-violet-100 dark:border-violet-800 ring-1 ring-violet-50 dark:ring-violet-900">
         <div className="mb-4 flex items-center gap-2">
           <CalendarCheck className="h-5 w-5 text-violet-600 dark:text-violet-400" />
@@ -24,8 +69,10 @@ function StudentReviewsContent({ context }: { context: StudentContext }) {
         <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
           The coordinator sets common review dates for all teams. Upload one PDF per review.
           Filename must include team ID, review name, and date (example:{' '}
-          <span className="font-mono text-xs">{context.team.batch_code}_ZerothReview_.pdf</span>).
-          For Zeroth Review you can see the rubrics below; your marks are not shown.
+          <span className="font-mono text-xs">{filenameExample}</span>).
+          {reviewPhase === '2'
+            ? ' For Phase 2 Zeroth Review you can see the rubrics below; your marks are not shown.'
+            : ' For Zeroth Review you can see the rubrics below; your marks are not shown.'}
         </p>
         {(context.team.supervisor_name || context.team.reviewer_name) && (
           <div className="mb-4 space-y-2">
@@ -41,12 +88,24 @@ function StudentReviewsContent({ context }: { context: StudentContext }) {
             )}
           </div>
         )}
+        {showPhase2ZerothRubrics && (
+          <div className="mb-4">
+            <ZerothReviewRubricsInfo reviewTitle={PHASE_2_ZEROTH_REVIEW_TITLE} />
+          </div>
+        )}
         {isLoading ? (
           <div className="flex justify-center py-8">
             <LoadingSpinner />
           </div>
         ) : sorted.length === 0 ? (
-          <ReviewUploadPlaceholder batchCode={context.team.batch_code} />
+          reviewPhase === '2' ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              No Phase 2 reviews scheduled yet for this team. The coordinator will set the review date
+              and time.
+            </p>
+          ) : (
+            <ReviewUploadPlaceholder batchCode={context.team.batch_code} />
+          )
         ) : (
           <ul className="space-y-4">
             {sorted.map((review) => (

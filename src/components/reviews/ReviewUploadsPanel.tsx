@@ -422,16 +422,19 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
         }),
       )
       .map(({ team, reviews: teamReviews }) => {
-        let nextReviews = teamReviews
-        if (reviewTitleFilter) {
-          nextReviews = nextReviews.filter((r) => r.review.review_title === reviewTitleFilter)
+        const matching = reviewTitleFilter
+          ? teamReviews.filter((r) => r.review.review_title === reviewTitleFilter)
+          : teamReviews
+        let nextReviews = matching
+        if (uploadFilter === 'none_scheduled') {
+          return matching.length === 0 ? { team, reviews: [] as typeof teamReviews } : null
         }
         if (uploadFilter.startsWith('missing:')) {
           const type = uploadFilter.slice('missing:'.length) as TemplateType
-          nextReviews = uploadsByTeam.get(team.id)?.get(type) ? [] : nextReviews
+          if (uploadsByTeam.get(team.id)?.get(type)) return null
         } else if (uploadFilter === 'proofs_complete') {
           const byType = uploadsByTeam.get(team.id)
-          nextReviews = PHASE2_TEMPLATE_CONFIGS.every((c) => byType?.get(c.type)) ? nextReviews : []
+          if (!PHASE2_TEMPLATE_CONFIGS.every((c) => byType?.get(c.type))) return null
         } else if (uploadFilter === 'pdf_missing') {
           nextReviews = nextReviews.filter((r) => !r.pdf)
         } else if (uploadFilter === 'ppt_missing') {
@@ -440,19 +443,16 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
           nextReviews = nextReviews.filter((r) => (hidePptColumn ? !!r.pdf : r.pdf && r.ppt))
         } else if (uploadFilter === 'incomplete') {
           nextReviews = nextReviews.filter((r) => (hidePptColumn ? !r.pdf : !r.pdf || !r.ppt))
-        } else if (uploadFilter === 'none_scheduled') {
-          nextReviews = teamReviews.length === 0 ? teamReviews : []
         }
 
-        if (uploadFilter === 'none_scheduled') {
-          return teamReviews.length === 0 ? { team, reviews: [] as typeof teamReviews } : null
-        }
-
-        if (reviewTitleFilter || uploadFilter) {
-          if (nextReviews.length === 0) return null
-          return { team, reviews: nextReviews }
-        }
-        return { team, reviews: nextReviews }
+        if (nextReviews.length > 0) return { team, reviews: nextReviews }
+        // Zeroth Review lists every team in scope, even before its review is scheduled.
+        const showUnscheduled =
+          matching.length === 0 &&
+          (isZerothReviewView
+            ? uploadFilter !== 'both'
+            : !reviewTitleFilter && !uploadFilter)
+        return showUnscheduled ? { team, reviews: [] as typeof teamReviews } : null
       })
       .filter((row): row is NonNullable<typeof row> => row != null)
   }, [
@@ -464,6 +464,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
     uploadFilter,
     search,
     hidePptColumn,
+    isZerothReviewView,
     uploadsByTeam,
   ])
 
@@ -559,22 +560,21 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
           })
         }
       }
-      if (teamReviews.length > 0) {
-        for (const cfg of proofConfigs) {
-          const upload = uploadsByTeam.get(team.id)?.get(cfg.type)
-          if (!upload) continue
-          entries.push({
-            storage_path: upload.storage_path,
-            original_filename: upload.original_filename,
-            batchCode: team.batch_code,
-            reviewTitle: `${teamReviews[0].review.review_title}/${cfg.label}`,
-            source: 'template',
-          })
-        }
+      const proofFolder = teamReviews[0]?.review.review_title ?? reviewTitleFilter
+      for (const cfg of proofConfigs) {
+        const upload = uploadsByTeam.get(team.id)?.get(cfg.type)
+        if (!upload) continue
+        entries.push({
+          storage_path: upload.storage_path,
+          original_filename: upload.original_filename,
+          batchCode: team.batch_code,
+          reviewTitle: `${proofFolder}/${cfg.label}`,
+          source: 'template',
+        })
       }
     }
     return entries
-  }, [filtered, isTemplateReviewView, hidePptColumn, proofConfigs, uploadsByTeam])
+  }, [filtered, isTemplateReviewView, hidePptColumn, proofConfigs, uploadsByTeam, reviewTitleFilter])
 
   const templateReviewZipCount = useMemo(() => {
     if (!isTemplateReviewView) return 0
@@ -632,7 +632,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
             'Team ID': team.batch_code,
             Supervisor: team.supervisor_name ?? '',
             Reviewer: team.reviewer_name ?? '',
-            Review: '—',
+            Review: isZerothReviewView ? 'Not scheduled' : '—',
             PDF: 'No',
             ...(hidePptColumn ? {} : { PPT: 'No', 'PPT filename': '' }),
             'PDF filename': '',
@@ -1000,9 +1000,27 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
                           </td>
                           <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{team.supervisor_name ?? '—'}</td>
                           <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{team.reviewer_name ?? '—'}</td>
-                          <td className="px-4 py-3 text-slate-500" colSpan={1 + fileColumnCount}>
-                            No review scheduled
-                          </td>
+                          {isZerothReviewView ? (
+                            <>
+                              <td className="px-4 py-3 text-slate-500">Not scheduled</td>
+                              <td className="px-4 py-3">
+                                <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Missing</span>
+                              </td>
+                              {proofConfigs.map((cfg) => (
+                                <td key={cfg.type} className="px-4 py-3">
+                                  <TemplateUploadCell
+                                    upload={uploadsByTeam.get(team.id)?.get(cfg.type) ?? null}
+                                    showDelete={showDelete}
+                                    onDeleted={invalidateTemplateUploads}
+                                  />
+                                </td>
+                              ))}
+                            </>
+                          ) : (
+                            <td className="px-4 py-3 text-slate-500" colSpan={1 + fileColumnCount}>
+                              No review scheduled
+                            </td>
+                          )}
                         </tr>,
                       ]
                     }

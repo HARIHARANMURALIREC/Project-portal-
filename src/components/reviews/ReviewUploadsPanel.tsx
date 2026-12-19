@@ -25,6 +25,7 @@ import { matchReviewSlot, reviewPhaseFromTitle, reviewSlotLabel, type ReviewPhas
 import { teamBatchOptions, teamMatchesFilters, uniqueSorted } from '@/lib/teamFilters'
 import {
   TEMPLATE_CONFIGS,
+  PHASE2_TEMPLATE_CONFIGS,
   SECOND_REVIEW_TEMPLATE_CONFIGS,
   SECOND_REVIEW_UPLOAD_TYPES,
   buildTemplateFilesZip,
@@ -40,6 +41,7 @@ import type { TeamReview, TeamReviewFile, TeamWithDetails } from '@/types/databa
 
 const FIRST_REVIEW_TITLE = 'First Review'
 const FIRST_REVIEW_UPLOAD_TYPES = TEMPLATE_CONFIGS.map((c) => c.type)
+const NO_PROOF_CONFIGS: TemplateConfig[] = []
 
 function buildTemplateReviewRows(
   teams: TeamWithDetails[],
@@ -247,6 +249,9 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
   const isTemplateReviewView = isFirstReviewView || isSecondReviewView
   const isZerothReviewView = Boolean(reviewTitleFilter) && matchReviewSlot(reviewTitleFilter, '0th', selectedReviewPhase)
   const hidePptColumn = isZerothReviewView
+  const isPhase2ZerothView = isZerothReviewView && selectedReviewPhase === '2'
+  const proofConfigs = isPhase2ZerothView ? PHASE2_TEMPLATE_CONFIGS : NO_PROOF_CONFIGS
+  const fileColumnCount = (hidePptColumn ? 1 : 2) + proofConfigs.length
   const activeTemplateConfigs = isSecondReviewView ? SECOND_REVIEW_TEMPLATE_CONFIGS : TEMPLATE_CONFIGS
   const activeUploadTypes = isSecondReviewView ? SECOND_REVIEW_UPLOAD_TYPES : FIRST_REVIEW_UPLOAD_TYPES
 
@@ -421,7 +426,13 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
         if (reviewTitleFilter) {
           nextReviews = nextReviews.filter((r) => r.review.review_title === reviewTitleFilter)
         }
-        if (uploadFilter === 'pdf_missing') {
+        if (uploadFilter.startsWith('missing:')) {
+          const type = uploadFilter.slice('missing:'.length) as TemplateType
+          nextReviews = uploadsByTeam.get(team.id)?.get(type) ? [] : nextReviews
+        } else if (uploadFilter === 'proofs_complete') {
+          const byType = uploadsByTeam.get(team.id)
+          nextReviews = PHASE2_TEMPLATE_CONFIGS.every((c) => byType?.get(c.type)) ? nextReviews : []
+        } else if (uploadFilter === 'pdf_missing') {
           nextReviews = nextReviews.filter((r) => !r.pdf)
         } else if (uploadFilter === 'ppt_missing') {
           nextReviews = nextReviews.filter((r) => !r.ppt)
@@ -444,7 +455,17 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
         return { team, reviews: nextReviews }
       })
       .filter((row): row is NonNullable<typeof row> => row != null)
-  }, [rows, batchFilter, supervisorFilter, reviewerFilter, reviewTitleFilter, uploadFilter, search, hidePptColumn])
+  }, [
+    rows,
+    batchFilter,
+    supervisorFilter,
+    reviewerFilter,
+    reviewTitleFilter,
+    uploadFilter,
+    search,
+    hidePptColumn,
+    uploadsByTeam,
+  ])
 
   const stats = useMemo(() => {
     if (isTemplateReviewView) {
@@ -489,6 +510,12 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
         if (r.ppt) withPpt += 1
       }
     }
+    const proofCounts = Object.fromEntries(
+      PHASE2_TEMPLATE_CONFIGS.map((cfg) => [
+        cfg.type,
+        filtered.filter(({ team }) => uploadsByTeam.get(team.id)?.get(cfg.type)).length,
+      ]),
+    ) as Partial<Record<TemplateType, number>>
     return {
       scheduled,
       withPdf,
@@ -496,8 +523,9 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
       teams: filtered.length,
       withReport: 0,
       withJournal: 0,
+      proofCounts,
     }
-  }, [filtered, templateReviewRows, isTemplateReviewView, isSecondReviewView, activeUploadTypes])
+  }, [filtered, templateReviewRows, isTemplateReviewView, isSecondReviewView, activeUploadTypes, uploadsByTeam])
 
   const clearFilters = () => {
     setBatchFilter('')
@@ -531,9 +559,22 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
           })
         }
       }
+      if (teamReviews.length > 0) {
+        for (const cfg of proofConfigs) {
+          const upload = uploadsByTeam.get(team.id)?.get(cfg.type)
+          if (!upload) continue
+          entries.push({
+            storage_path: upload.storage_path,
+            original_filename: upload.original_filename,
+            batchCode: team.batch_code,
+            reviewTitle: `${teamReviews[0].review.review_title}/${cfg.label}`,
+            source: 'template',
+          })
+        }
+      }
     }
     return entries
-  }, [filtered, isTemplateReviewView, hidePptColumn])
+  }, [filtered, isTemplateReviewView, hidePptColumn, proofConfigs, uploadsByTeam])
 
   const templateReviewZipCount = useMemo(() => {
     if (!isTemplateReviewView) return 0
@@ -576,6 +617,14 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
       return
     }
 
+    const proofColumns = (teamId: string) =>
+      Object.fromEntries(
+        proofConfigs.map((cfg) => [
+          cfg.label,
+          uploadsByTeam.get(teamId)?.get(cfg.type)?.original_filename ?? 'Missing',
+        ]),
+      )
+
     const exportRows = filtered.flatMap(({ team, reviews: teamReviews }) => {
       if (teamReviews.length === 0) {
         return [
@@ -587,6 +636,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
             PDF: 'No',
             ...(hidePptColumn ? {} : { PPT: 'No', 'PPT filename': '' }),
             'PDF filename': '',
+            ...proofColumns(team.id),
           },
         ]
       }
@@ -604,6 +654,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
               'PPT filename': ppt?.original_filename ?? '',
             }),
         'PDF filename': pdf?.original_filename ?? '',
+        ...proofColumns(team.id),
       }))
     })
     const wb = XLSX.utils.book_new()
@@ -688,7 +739,9 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
           ? `${reviewSlotLabel(selectedReviewPhase, '1st')} schedule and template uploads (Literature Survey, PPT, Review Report, Journal Papers) for every team.`
           : isSecondReviewView
             ? `${reviewSlotLabel(selectedReviewPhase, '2nd')} schedule and uploads (Conference Paper / Journal Papers, Review Report, Second Review PPT) for every team.`
-            : hidePptColumn
+            : isPhase2ZerothView
+              ? 'Phase 2 Zeroth Review PDF plus the Acceptance, Payment Proof, and Certificate each team uploaded. Download individual files, pack filtered uploads as a ZIP, or export status to Excel.'
+              : hidePptColumn
               ? `PDF (abstract) uploads for ${reviewSlotLabel(selectedReviewPhase, '0th')}. Download individual files, pack filtered uploads as a ZIP, or export status to Excel.`
               : 'PDF and PPT uploads for every team. Download individual files, pack filtered uploads as a ZIP, or export status to Excel.'}
       </p>
@@ -757,6 +810,14 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
                 <span className="text-xs text-sky-700 dark:text-sky-300">PPT uploaded</span>
               </Card>
             )}
+            {proofConfigs.map((cfg) => (
+              <Card key={cfg.type} padding="sm" className="inline-flex items-center gap-2 border-violet-100 dark:border-violet-800">
+                <span className="text-lg font-bold text-violet-700 dark:text-violet-300">
+                  {stats.proofCounts?.[cfg.type] ?? 0}
+                </span>
+                <span className="text-xs text-violet-700 dark:text-violet-300">{cfg.label}</span>
+              </Card>
+            ))}
           </>
         )}
       </div>
@@ -835,6 +896,16 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
               <>
                 <option value="pdf_missing">PDF missing</option>
                 <option value="both">PDF uploaded</option>
+                {isPhase2ZerothView && (
+                  <>
+                    <option value="proofs_complete">All 3 proofs uploaded</option>
+                    {PHASE2_TEMPLATE_CONFIGS.map((cfg) => (
+                      <option key={cfg.type} value={`missing:${cfg.type}`}>
+                        {cfg.label} missing
+                      </option>
+                    ))}
+                  </>
+                )}
                 <option value="none_scheduled">No review scheduled</option>
               </>
             ) : (
@@ -900,15 +971,20 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
                   <th className="px-4 py-3">Supervisor</th>
                   <th className="px-4 py-3">Reviewer</th>
                   <th className="px-4 py-3">Review</th>
-                  <th className="px-4 py-3">PDF (abstract)</th>
+                  <th className="px-4 py-3">{isPhase2ZerothView ? 'Review PDF' : 'PDF (abstract)'}</th>
                   {!hidePptColumn && <th className="px-4 py-3">PPT</th>}
+                  {proofConfigs.map((cfg) => (
+                    <th key={cfg.type} className="px-4 py-3">
+                      {cfg.label}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {filtered.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={hidePptColumn ? 5 : 6}
+                      colSpan={4 + fileColumnCount}
                       className="px-4 py-8 text-center text-slate-500 dark:text-slate-400"
                     >
                       No teams match these filters.
@@ -924,7 +1000,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
                           </td>
                           <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{team.supervisor_name ?? '—'}</td>
                           <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{team.reviewer_name ?? '—'}</td>
-                          <td className="px-4 py-3 text-slate-500" colSpan={hidePptColumn ? 2 : 3}>
+                          <td className="px-4 py-3 text-slate-500" colSpan={1 + fileColumnCount}>
                             No review scheduled
                           </td>
                         </tr>,
@@ -983,6 +1059,16 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
                             )}
                           </td>
                         )}
+                        {idx === 0 &&
+                          proofConfigs.map((cfg) => (
+                            <td key={cfg.type} className="px-4 py-3" rowSpan={teamReviews.length}>
+                              <TemplateUploadCell
+                                upload={uploadsByTeam.get(team.id)?.get(cfg.type) ?? null}
+                                showDelete={showDelete}
+                                onDeleted={invalidateTemplateUploads}
+                              />
+                            </td>
+                          ))}
                       </tr>
                     ))
                   })

@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { downloadTemplateFileBlob } from '@/lib/templateUploads'
 import type { ReviewFileType, TeamReview, TeamReviewFile } from '@/types/database'
 
 export const REVIEW_SUBMISSIONS_BUCKET = 'review-submissions'
@@ -176,6 +177,8 @@ export type ZipReviewFileEntry = {
   original_filename: string
   batchCode: string
   reviewTitle: string
+  /** Phase 2 proofs live in the template-submissions bucket. */
+  source?: 'review' | 'template'
 }
 
 function sanitizeZipSegment(value: string): string {
@@ -220,7 +223,10 @@ export async function buildReviewFilesZip(
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i]
     try {
-      const blob = await downloadReviewFileBlob(entry.storage_path)
+      const blob =
+        entry.source === 'template'
+          ? await downloadTemplateFileBlob(entry.storage_path)
+          : await downloadReviewFileBlob(entry.storage_path)
       const path = uniqueZipPath(
         used,
         `${entry.batchCode}/${entry.reviewTitle}`,

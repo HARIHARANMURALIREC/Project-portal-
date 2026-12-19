@@ -265,7 +265,7 @@ export function CoordinatorTemplatesPanel() {
 
             <h3 className="mb-1 mt-6 text-sm font-bold text-slate-900 dark:text-slate-100">Phase 2 Demo Templates</h3>
             <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
-              Acceptance, payment proof, and certificate formats for Phase 2 student uploads.
+              Format for the single Phase 2 upload: Acceptance, Payment Proof, and Certificate / conference status in one PDF.
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               {PHASE2_TEMPLATE_CONFIGS.map((cfg) => (

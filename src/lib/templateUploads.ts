@@ -174,8 +174,25 @@ export const SECOND_REVIEW_TEMPLATE_CONFIGS: TemplateConfig[] = [
 
 export const SECOND_REVIEW_UPLOAD_TYPES = SECOND_REVIEW_TEMPLATE_CONFIGS.map((c) => c.type)
 
-/** Phase 2 student uploads. Separate from Phase 1 review documents. */
+/** Phase 2 Zeroth Review: one combined file. Separate from Phase 1 review documents. */
 export const PHASE2_TEMPLATE_CONFIGS: TemplateConfig[] = [
+  {
+    type: 'phase2_conference_proof',
+    label: 'Conference Documents',
+    description:
+      'One PDF containing the conference Acceptance, Payment Proof, and Certificate / conference status.',
+    accept: TEMPLATE_ACCEPT_PDF,
+    iconBg: 'bg-emerald-50 dark:bg-emerald-950/40',
+    iconColor: 'text-emerald-600 dark:text-emerald-400',
+    borderColor: 'border-emerald-100 dark:border-emerald-800/50',
+    badgeColor:
+      'bg-emerald-50 text-emerald-700 ring-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800',
+    badge: 'Required',
+  },
+]
+
+/** Earlier separate Phase 2 uploads, still shown to coordinators for teams that used them. */
+export const PHASE2_LEGACY_TEMPLATE_CONFIGS: TemplateConfig[] = [
   {
     type: 'phase2_conference_acceptance',
     label: 'Acceptance',
@@ -218,6 +235,7 @@ export const ALL_TEMPLATE_CONFIGS: TemplateConfig[] = [
   ...TEMPLATE_CONFIGS,
   ...SECOND_REVIEW_TEMPLATE_CONFIGS,
   ...PHASE2_TEMPLATE_CONFIGS,
+  ...PHASE2_LEGACY_TEMPLATE_CONFIGS,
 ]
 
 export function templateAcceptLabel(accept: string): string {

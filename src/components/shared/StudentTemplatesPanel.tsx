@@ -327,7 +327,7 @@ export function StudentTemplatesPanel() {
       </Select>
       <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
         {reviewPhase === '2'
-          ? 'Upload acceptance, payment proof, and certificate for Phase 2.'
+          ? 'Upload one PDF with your Acceptance, Payment Proof, and Certificate / conference status for Phase 2.'
           : 'Upload First Review and Second Review documents for Phase 1.'}
       </p>
     </Card>
@@ -352,7 +352,7 @@ export function StudentTemplatesPanel() {
             <div className="flex-1">
               <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Phase 2 Uploads</p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {submittedPhase2} of {PHASE2_TEMPLATE_CONFIGS.length} documents submitted — Acceptance, Payment Proof, Certificate
+                {submittedPhase2 === PHASE2_TEMPLATE_CONFIGS.length ? 'Submitted' : 'Not submitted yet'} — Acceptance, Payment Proof, and Certificate / conference status in one PDF
               </p>
             </div>
             <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">
@@ -360,7 +360,7 @@ export function StudentTemplatesPanel() {
             </span>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4">
             {PHASE2_TEMPLATE_CONFIGS.map((cfg) => (
               <StudentTemplateCard
                 key={`${reviewPhase}-${cfg.type}`}

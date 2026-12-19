@@ -25,6 +25,7 @@ import { matchReviewSlot, reviewPhaseFromTitle, reviewSlotLabel, type ReviewPhas
 import { teamBatchOptions, teamMatchesFilters, uniqueSorted } from '@/lib/teamFilters'
 import {
   TEMPLATE_CONFIGS,
+  PHASE2_LEGACY_TEMPLATE_CONFIGS,
   PHASE2_TEMPLATE_CONFIGS,
   SECOND_REVIEW_TEMPLATE_CONFIGS,
   SECOND_REVIEW_UPLOAD_TYPES,
@@ -212,21 +213,38 @@ function TemplateUploadCell({
   upload,
   showDelete,
   onDeleted,
+  earlier = [],
 }: {
   upload: TeamTemplateUpload | null
   showDelete: boolean
   onDeleted: () => void
+  earlier?: { label: string; upload: TeamTemplateUpload }[]
 }) {
-  if (!upload) {
-    return <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Missing</span>
-  }
   return (
-    <div>
-      <div className="flex items-center gap-2">
-        <TemplateDownloadLink upload={upload} />
-        {showDelete && <TemplateDeleteButton upload={upload} onDeleted={onDeleted} />}
-      </div>
-      <p className="mt-0.5 max-w-[160px] truncate text-xs text-slate-500">{upload.original_filename}</p>
+    <div className="space-y-2">
+      {upload ? (
+        <div>
+          <div className="flex items-center gap-2">
+            <TemplateDownloadLink upload={upload} />
+            {showDelete && <TemplateDeleteButton upload={upload} onDeleted={onDeleted} />}
+          </div>
+          <p className="mt-0.5 max-w-[160px] truncate text-xs text-slate-500">{upload.original_filename}</p>
+        </div>
+      ) : (
+        <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Missing</span>
+      )}
+      {earlier.length > 0 && (
+        <div className="space-y-1 border-t border-slate-100 pt-1.5 dark:border-slate-800">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Earlier uploads</p>
+          {earlier.map(({ label, upload: e }) => (
+            <div key={e.id} className="flex items-center gap-2">
+              <span className="w-24 truncate text-xs text-slate-500">{label}</span>
+              <TemplateDownloadLink upload={e} />
+              {showDelete && <TemplateDeleteButton upload={e} onDeleted={onDeleted} />}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -252,6 +270,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
   const isPhase2ZerothView = isZerothReviewView && selectedReviewPhase === '2'
   const proofConfigs = isPhase2ZerothView ? PHASE2_TEMPLATE_CONFIGS : NO_PROOF_CONFIGS
   const fileColumnCount = (hidePptColumn ? 1 : 2) + proofConfigs.length
+  const legacyProofConfigs = isPhase2ZerothView ? PHASE2_LEGACY_TEMPLATE_CONFIGS : NO_PROOF_CONFIGS
   const activeTemplateConfigs = isSecondReviewView ? SECOND_REVIEW_TEMPLATE_CONFIGS : TEMPLATE_CONFIGS
   const activeUploadTypes = isSecondReviewView ? SECOND_REVIEW_UPLOAD_TYPES : FIRST_REVIEW_UPLOAD_TYPES
 
@@ -334,6 +353,12 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
     }
     return map
   }, [templateUploads, selectedReviewPhase])
+
+  const earlierProofs = (teamId: string) =>
+    legacyProofConfigs.flatMap((cfg) => {
+      const upload = uploadsByTeam.get(teamId)?.get(cfg.type)
+      return upload ? [{ label: cfg.label, upload }] : []
+    })
 
   const firstReviewByTeam = useMemo(() => {
     const map = new Map<string, TeamReview>()
@@ -561,7 +586,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
         }
       }
       const proofFolder = teamReviews[0]?.review.review_title ?? reviewTitleFilter
-      for (const cfg of proofConfigs) {
+      for (const cfg of [...proofConfigs, ...legacyProofConfigs]) {
         const upload = uploadsByTeam.get(team.id)?.get(cfg.type)
         if (!upload) continue
         entries.push({
@@ -574,7 +599,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
       }
     }
     return entries
-  }, [filtered, isTemplateReviewView, hidePptColumn, proofConfigs, uploadsByTeam, reviewTitleFilter])
+  }, [filtered, isTemplateReviewView, hidePptColumn, proofConfigs, legacyProofConfigs, uploadsByTeam, reviewTitleFilter])
 
   const templateReviewZipCount = useMemo(() => {
     if (!isTemplateReviewView) return 0
@@ -617,13 +642,21 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
       return
     }
 
-    const proofColumns = (teamId: string) =>
-      Object.fromEntries(
+  const proofColumns = (teamId: string) => {
+    if (proofConfigs.length === 0) return {}
+    const earlier = earlierProofs(teamId)
+      .map(({ label, upload }) => `${label}: ${upload.original_filename}`)
+      .join('; ')
+    return {
+      ...Object.fromEntries(
         proofConfigs.map((cfg) => [
           cfg.label,
           uploadsByTeam.get(teamId)?.get(cfg.type)?.original_filename ?? 'Missing',
         ]),
-      )
+      ),
+      'Earlier uploads': earlier,
+    }
+  }
 
     const exportRows = filtered.flatMap(({ team, reviews: teamReviews }) => {
       if (teamReviews.length === 0) {
@@ -740,7 +773,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
           : isSecondReviewView
             ? `${reviewSlotLabel(selectedReviewPhase, '2nd')} schedule and uploads (Conference Paper / Journal Papers, Review Report, Second Review PPT) for every team.`
             : isPhase2ZerothView
-              ? 'Phase 2 Zeroth Review PDF plus the Acceptance, Payment Proof, and Certificate each team uploaded. Download individual files, pack filtered uploads as a ZIP, or export status to Excel.'
+              ? 'Phase 2 Zeroth Review PDF plus each team\'s Conference Documents (Acceptance, Payment Proof, and Certificate in one PDF). Download individual files, pack filtered uploads as a ZIP, or export status to Excel.'
               : hidePptColumn
               ? `PDF (abstract) uploads for ${reviewSlotLabel(selectedReviewPhase, '0th')}. Download individual files, pack filtered uploads as a ZIP, or export status to Excel.`
               : 'PDF and PPT uploads for every team. Download individual files, pack filtered uploads as a ZIP, or export status to Excel.'}
@@ -898,7 +931,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
                 <option value="both">PDF uploaded</option>
                 {isPhase2ZerothView && (
                   <>
-                    <option value="proofs_complete">All 3 proofs uploaded</option>
+                    <option value="proofs_complete">Conference Documents uploaded</option>
                     {PHASE2_TEMPLATE_CONFIGS.map((cfg) => (
                       <option key={cfg.type} value={`missing:${cfg.type}`}>
                         {cfg.label} missing
@@ -1012,6 +1045,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
                                     upload={uploadsByTeam.get(team.id)?.get(cfg.type) ?? null}
                                     showDelete={showDelete}
                                     onDeleted={invalidateTemplateUploads}
+                                    earlier={earlierProofs(team.id)}
                                   />
                                 </td>
                               ))}
@@ -1084,6 +1118,7 @@ export function ReviewUploadsPanel({ exportPrefix = 'review-uploads', showDelete
                                 upload={uploadsByTeam.get(team.id)?.get(cfg.type) ?? null}
                                 showDelete={showDelete}
                                 onDeleted={invalidateTemplateUploads}
+                                earlier={earlierProofs(team.id)}
                               />
                             </td>
                           ))}
